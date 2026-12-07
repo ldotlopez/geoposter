@@ -1,11 +1,19 @@
-// UI wiring + network adapters (DEM tiles, Overpass, fonts). Logic lives in core.js.
+// UI wiring + network adapters (DEM tiles, vector tiles, Overpass, fonts).
+// Logic lives in core.js.
 (function () {
   'use strict';
   const C = window.PosterCore;
   const $ = (id) => document.getElementById(id);
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
   const DEM_URL = (t) =>
     `https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${t.z}/${t.x}/${t.y}.png`;
+  const OFM_TILEJSON = 'https://tiles.openfreemap.org/planet';
+  const MVT_LIBS = [
+    'https://cdn.jsdelivr.net/npm/@mapbox/vector-tile@2/+esm',
+    'https://cdn.jsdelivr.net/npm/pbf@4/+esm',
+  ];
+  const MVT_MAX_TILES = 150;
   const OVERPASS = [
     'https://overpass-api.de/api/interpreter',
     'https://overpass.private.coffee/api/interpreter',
@@ -19,7 +27,7 @@
   const STORE_KEY = 'contour-poster-v2'; // serialized like the URL hash
   localStorage.removeItem('contour-poster-v1');
 
-  // ---------- adapters ----------
+  // ---------- adapters: elevation ----------
   // Terrarium tiles sometimes come empty (nodata) at high zoom: holes are filled
   // by bilinear resampling from ancestor tiles (z-1 .. z-4).
   async function fetchDem(plan, onProgress) {
@@ -32,7 +40,7 @@
       if (!tileCache.has(key))
         tileCache.set(key, (async () => {
           const r = await fetch(DEM_URL(t));
-          if (!r.ok) throw new Error(`Tesela DEM ${key}: HTTP ${r.status}`);
+          if (!r.ok) throw new Error(`tesela ${key}: HTTP ${r.status}`);
           const bmp = await createImageBitmap(await r.blob(), {
             colorSpaceConversion: 'none',
             premultiplyAlpha: 'none',
@@ -47,14 +55,12 @@
     const cw = (plan.tx1 - plan.tx0 + 1) * 256;
     const mosaic = new Float32Array(cw * (plan.ty1 - plan.ty0 + 1) * 256);
     let done = 0;
-    let patched = 0;
     await Promise.all(
       plan.tiles.map(async (t) => {
         const v = Float32Array.from(await tileValues(t));
         for (let dz = 1; dz <= 4 && C.countNoData(v) > 0; dz++) {
           const p = { z: t.z - dz, x: t.x >> dz, y: t.y >> dz };
           C.fillFromAncestor(v, await tileValues(p), dz, t.x - (p.x << dz), t.y - (p.y << dz));
-          if (dz === 1) patched++;
         }
         const ox = (t.x - plan.tx0) * 256;
         const oy = (t.y - plan.ty0) * 256;
@@ -62,7 +68,6 @@
         onProgress(++done, plan.tiles.length);
       })
     );
-    if (patched) console.warn(`DEM: ${patched} teselas con huecos rellenadas desde zoom menor`);
     const out = new Float32Array(plan.w * plan.h);
     const dx = plan.gx0 - plan.tx0 * 256;
     const dy = plan.gy0 - plan.ty0 * 256;
@@ -71,27 +76,112 @@
     return C.cleanDem(out);
   }
 
+  // ---------- adapters: OSM via vector tiles (OpenFreeMap) ----------
+  let mvtLibs = null;
+  let mvtTemplate = null;
+  const loadMvtLibs = () =>
+    (mvtLibs ||= Promise.all(MVT_LIBS.map((u) => import(u))).then(([vt, pbf]) => ({
+      VectorTile: vt.VectorTile,
+      Pbf: pbf.default,
+    })));
+  const tileTemplate = () =>
+    (mvtTemplate ||= fetch(OFM_TILEJSON)
+      .then((r) => {
+        if (!r.ok) throw new Error(`OpenFreeMap: HTTP ${r.status}`);
+        return r.json();
+      })
+      .then((j) => j.tiles[0])
+      .catch((e) => {
+        mvtTemplate = null; // let a retry ask again
+        throw e;
+      }));
+
+  async function pool(items, n, fn) {
+    const out = new Array(items.length);
+    let next = 0;
+    await Promise.all(
+      Array.from({ length: Math.min(n, items.length) }, async () => {
+        while (next < items.length) {
+          const k = next++;
+          out[k] = await fn(items[k]);
+        }
+      })
+    );
+    return out;
+  }
+
+  const MVT_LAYERS = ['water', 'waterway', 'landcover', 'landuse', 'transportation'];
+
+  // Returns { model, z }. Zoom 14 has full detail; bigger frames drop to lower
+  // zooms (less detail: tracks, paths and small features may disappear).
+  async function fetchMvt(bounds, onProgress, cancelled) {
+    const [{ VectorTile, Pbf }, tpl] = await Promise.all([loadMvtLibs(), tileTemplate()]);
+    let z = 14;
+    let tiles;
+    while ((tiles = C.tilesFor(bounds, z)).length > MVT_MAX_TILES && z > 8) z--;
+    let done = 0;
+    const one = async (t) => {
+      for (let attempt = 0; ; attempt++) {
+        if (cancelled()) throw new Error('cancelado');
+        try {
+          const r = await fetch(tpl.replace('{z}', t.z).replace('{x}', t.x).replace('{y}', t.y));
+          if (r.status === 204 || r.status === 404) return { ...t, extent: 4096, layers: {} };
+          if (!r.ok) throw new Error(`HTTP ${r.status}`);
+          const vt = new VectorTile(new Pbf(await r.arrayBuffer()));
+          const layers = {};
+          let extent = 4096;
+          for (const name of MVT_LAYERS) {
+            const L = vt.layers[name];
+            if (!L) continue;
+            extent = L.extent;
+            layers[name] = [];
+            for (let i = 0; i < L.length; i++) {
+              const f = L.feature(i);
+              if (f.type === 1) continue;
+              layers[name].push({
+                type: f.type,
+                props: f.properties,
+                geom: f.loadGeometry().map((ring) => ring.map((p) => [p.x, p.y])),
+              });
+            }
+          }
+          return { ...t, extent, layers };
+        } catch (e) {
+          if (attempt >= 2) throw new Error(`tesela ${t.z}/${t.x}/${t.y}: ${e.message}`);
+          await sleep(800 * (attempt + 1));
+        }
+      }
+    };
+    const decoded = await pool(tiles, 8, async (t) => {
+      const d = await one(t);
+      onProgress(++done, tiles.length, z);
+      return d;
+    });
+    return { model: C.parseMvt(decoded), z };
+  }
+
+  // ---------- adapters: OSM via Overpass ----------
   // Overpass is often saturated: every request has a timeout, and when all
   // endpoints fail we retry with growing waits. `cancelled()` stops old jobs.
   const OSM_TIMEOUT_MS = 100000;
   const OSM_BACKOFF_S = [0, 10, 20, 40, 60];
 
-  // part: 'water' | 'green' (separate queries: the green one is heavy and may
-  // time out without costing us the water).
-  async function fetchOsm(bounds, part, onProgress, cancelled) {
+  // part: 'water' | 'green' | 'roads' (separate queries: the green one is heavy
+  // and may time out without costing us the water).
+  async function fetchOverpass(bounds, part, onProgress, cancelled) {
     const q = C.overpassQuery(bounds, { water: part === 'water', green: part === 'green', roads: part === 'roads' });
     const body = 'data=' + encodeURIComponent(q);
     let lastErr;
     for (let round = 0; round < OSM_BACKOFF_S.length; round++) {
       for (let s = OSM_BACKOFF_S[round]; s > 0; s--) {
         if (cancelled()) throw new Error('cancelado');
-        onProgress(`Overpass saturado (${lastErr && lastErr.message}). Reintento ${round}/${OSM_BACKOFF_S.length - 1} en ${s} s…`);
-        await new Promise((r) => setTimeout(r, 1000));
+        onProgress(`servidor saturado; reintento ${round}/${OSM_BACKOFF_S.length - 1} en ${s} s`);
+        await sleep(1000);
       }
       for (const url of OVERPASS) {
         if (cancelled()) throw new Error('cancelado');
         const host = new URL(url).host;
-        onProgress(`Pidiendo ${PART_LABEL[part]} a ${host}…`);
+        onProgress(`consultando ${host}…`);
         const ctrl = new AbortController();
         const timer = setTimeout(() => ctrl.abort(), OSM_TIMEOUT_MS);
         try {
@@ -119,9 +209,8 @@
     throw lastErr;
   }
 
-  // Local cache of OSM results; data is fetched for an enlarged box so small
-  // reframes reuse it.
-  const PART_LABEL = { water: 'agua', green: 'zonas verdes', roads: 'calles y caminos' };
+  // Local cache of Overpass results; data is fetched for an enlarged box so
+  // small reframes reuse it. (Vector tiles rely on the browser HTTP cache.)
   const OSM_CACHE_KEY = 'contour-poster-osm-v3'; // v1: empty results; v2: no coastline
   for (const old of ['v1', 'v2']) localStorage.removeItem('contour-poster-osm-' + old);
   const contains = (o, i) =>
@@ -168,7 +257,7 @@
   const FIELDS = [
     'title', 'subtitle', 'size', 'customW', 'customH', 'interval', 'majorEvery',
     'smoothing', 'minLength', 'demZoom', 'minorWidth', 'majorWidth', 'waterWidth',
-    'paper', 'mapBg', 'contour', 'water', 'green', 'greenOpacity', 'road', 'roadWidth', 'urban', 'text', 'useOsm',
+    'paper', 'mapBg', 'contour', 'water', 'green', 'greenOpacity', 'road', 'roadWidth', 'urban', 'text', 'source',
   ];
   const LAYERS = [
     'minor', 'major', 'sea', 'waterAreas', ...C.LINE_KINDS.map((k) => 'w_' + k),
@@ -209,6 +298,7 @@
   function applyState(str) {
     const q = new URLSearchParams(str);
     for (const [k, v] of q) if (FIELDS.includes(k)) dec($(k), v);
+    if ($('source').selectedIndex < 0) $('source').value = DEFAULTS.source;
     const m = (q.get('f') || '').split(',').map(Number);
     if (m.length !== 3 || m.some((n) => !Number.isFinite(n))) return null;
     if (!q.has('subtitle')) $('subtitle').value = C.formatCoords(m[0], m[1]);
@@ -254,7 +344,7 @@
     const cw = el.clientWidth;
     const ch = el.clientHeight;
     const a = layout.map.w / layout.map.h;
-    const fw = Math.min(cw * 0.88, ch * 0.88 * a);
+    const fw = Math.min(cw * 0.86, ch * 0.82 * a);
     const fh = fw / a;
     frameRect = { left: (cw - fw) / 2, top: (ch - fh) / 2, w: fw, h: fh };
     Object.assign($('frame').style, {
@@ -289,16 +379,89 @@
     return { lat: c.lat, lon: c.lng, span: C.lonToX(rr.lng) - C.lonToX(l.lng) };
   }
 
+  // ---------- load progress ----------
+  // Every data source has a state: off | loading | ok | error. While anything
+  // is loading, its layers are locked and downloads are disabled; failures mark
+  // the poster as incomplete (downloads then ask for confirmation).
+  const SOURCES = { dem: 'Relieve', water: 'Agua', green: 'Vegetación', roads: 'Vías' };
+  const OSM_PARTS = ['water', 'green', 'roads'];
+  const progress = Object.fromEntries(Object.keys(SOURCES).map((k) => [k, { state: 'off', msg: '—' }]));
+
+  function setProgress(key, state, msg) {
+    progress[key] = { state, msg: msg ?? progress[key].msg };
+    const li = $('pg_' + key);
+    li.className = state;
+    li.querySelector('span').textContent = progress[key].msg;
+    li.querySelector('span').title = progress[key].msg;
+    refreshUi();
+  }
+
+  const busy = () => Object.values(progress).some((p) => p.state === 'loading');
+  const missing = () => Object.keys(SOURCES).filter((k) => progress[k].state === 'error').map((k) => SOURCES[k]);
+  const pendingNames = () => Object.keys(SOURCES).filter((k) => progress[k].state === 'loading').map((k) => SOURCES[k].toLowerCase());
+
+  function refreshUi() {
+    // Lock the layer switches whose data is still loading.
+    for (const g of document.querySelectorAll('.group[data-src]')) {
+      const st = progress[g.dataset.src].state;
+      for (const tg of g.querySelectorAll('.tg')) {
+        tg.classList.toggle('loading', st === 'loading');
+        tg.classList.toggle('error', st === 'error');
+        tg.querySelector('input').disabled = st === 'loading';
+      }
+    }
+    // Preview badge.
+    const badge = $('previewBadge');
+    const stale = !$('stale').hidden;
+    if (svgString && busy()) {
+      badge.className = 'loading';
+      badge.textContent = `Vista previa incompleta · cargando ${pendingNames().join(', ')}`;
+    } else if (svgString && missing().length) {
+      badge.className = 'error';
+      badge.textContent = `Póster incompleto · falta: ${missing().join(', ').toLowerCase()}`;
+    } else if (svgString && stale) {
+      badge.className = 'stale';
+      badge.textContent = 'La vista previa es del encuadre anterior';
+    } else {
+      badge.className = '';
+      badge.textContent = '';
+    }
+    badge.hidden = !badge.className;
+    // Downloads.
+    // Downloads stay enabled while loading: the note below tells what is missing.
+    const canDl = !!svgString;
+    for (const id of ['dlSvg', 'dlPdf']) {
+      $(id).disabled = !canDl;
+      $(id).classList.toggle('warn', canDl && (missing().length > 0 || stale));
+    }
+    const note = $('dlNote');
+    if (!svgString) note.textContent = '';
+    else if (busy()) note.textContent = `El póster puede estar incompleto: aún se carga ${pendingNames().join(', ')}.`;
+    else if (missing().length) note.textContent = `Falta ${missing().join(', ').toLowerCase()}: el póster saldrá incompleto.`;
+    else if (stale) note.textContent = 'Se descargará el encuadre generado, no el actual.';
+    else note.textContent = '';
+    note.className = '';
+  }
+
   // ---------- pipeline ----------
   const cache = { frame: null, layoutKey: null, dem: null, raw: null, osm: null, contours: null, contourKey: null };
   let svgString = null;
 
-  const status = (msg, cls = '') => {
+  const status = (msg, cls = 'info') => {
     $('status').textContent = msg;
-    $('status').className = cls;
+    $('status').className = msg ? 'banner ' + cls : 'banner';
   };
 
+  const emptyOsm = () => ({
+    water: { areas: [], lines: [], coast: [] },
+    green: Object.fromEntries(C.GREEN_KINDS.map((k) => [k, []])),
+    roads: { lines: [], urban: [] },
+    fillRule: 'evenodd',
+  });
+
+  let job = 0; // invalidates in-flight loads when generating again
   async function generate() {
+    const myJob = ++job;
     const layout = layoutFrame();
     const frame = getFrame();
     const box = C.frameBox(frame, layout);
@@ -307,132 +470,175 @@
     const mpp = C.metersPerPixel(frame.lat, z);
     const marginPx = Math.ceil((3 * val('smoothing')) / mpp) + 4;
     const plan = C.planDem(box, z, marginPx);
+    status('');
     if (plan.tiles.length > 400) {
-      status(`Área demasiado grande para zoom DEM ${z} (${plan.tiles.length} teselas). Baja el zoom DEM.`, 'err');
+      status(`Área demasiado grande para la resolución ${z} (${plan.tiles.length} teselas): baja la resolución del relieve.`, 'err');
       return;
     }
-    $('generate').disabled = true;
+    $('retryOsm').hidden = true;
+    svgString = null;
+    cache.osm = null;
+    const src = val('source');
+    for (const k of OSM_PARTS) setProgress(k, src === 'none' ? 'off' : 'loading', src === 'none' ? 'desactivado' : 'en espera…');
+    setProgress('dem', 'loading', `0/${plan.tiles.length} teselas`);
     try {
-      status(`Descargando elevación (zoom ${z}, ${plan.tiles.length} teselas, ~${mpp.toFixed(0)} m/px)…`);
-      const raw = await fetchDem(plan, (d, n) => status(`Elevación ${d}/${n} teselas…`));
+      const raw = await fetchDem(plan, (d, n) => myJob === job && setProgress('dem', 'loading', `${d}/${n} teselas`));
+      if (myJob !== job) return;
       Object.assign(cache, {
-        frame, dem: plan, raw, osm: null, seaFraction: raw.reduce((n, v) => n + (v <= 0), 0) / raw.length,
+        frame, dem: plan, raw, osm: src === 'none' ? null : emptyOsm(),
+        seaFraction: raw.reduce((n, v) => n + (v <= 0), 0) / raw.length,
         contours: null, contourKey: null, layoutKey: layout.W + 'x' + layout.H,
       });
       $('stale').hidden = true;
       await rerender(); // contours appear now; OSM layers are added when they arrive
-      if (val('useOsm')) loadOsm(box.bounds);
-      else {
-        osmJob++; // cancel any pending OSM load
-        osmStatus('');
-      }
+      const c = cache.contours;
+      setProgress('dem', 'ok', `${c.min.toFixed(0)}–${c.max.toFixed(0)} m · ${c.levels.length} curvas`);
+      if (src !== 'none') loadOsm(box.bounds, myJob);
     } catch (e) {
+      if (myJob !== job) return;
       console.error(e);
-      status('Error: ' + e.message, 'err');
-    } finally {
-      $('generate').disabled = false;
+      setProgress('dem', 'error', e.message);
+      for (const k of OSM_PARTS) setProgress(k, 'off', '—');
     }
   }
 
-  const osmStatus = (msg, cls = '') => {
-    $('osmStatus').textContent = msg;
-    $('osmStatus').className = cls;
+  const summaries = {
+    water: (o) => {
+      const n = (k) => o.water.lines.filter((l) => l.kind === k).length;
+      const sea = (o.water.sea && o.water.sea.length) || o.water.coast.length ? ' · mar' : '';
+      return `${n('river') + n('canal') + n('stream') + n('ditch') + n('drain')} cauces · ${o.water.areas.length} láminas${sea}`;
+    },
+    green: (o) => `${Object.values(o.green).reduce((a, v) => a + v.length, 0)} zonas`,
+    roads: (o) => `${o.roads.lines.length} tramos · ${o.roads.urban.length} cascos`,
   };
 
-  let osmJob = 0;
-  const osmSummary = (o) => {
-    const n = (k) => o.water.lines.filter((l) => l.kind === k).length;
-    const g = Object.values(o.green).reduce((a, v) => a + v.length, 0);
-    return `ríos ${n('river')}, arroyos ${n('stream')}, canales ${n('canal')}, ` +
-      `acequias/desagües ${n('ditch') + n('drain')}, láminas ${o.water.areas.length}, costa ${o.water.coast.length}, zonas verdes ${g}, ` +
-      `vías ${o.roads.lines.length}, casco urbano ${o.roads.urban.length}`;
-  };
-
-  async function loadOsm(bounds) {
-    const job = ++osmJob;
-    const cancelled = () => job !== osmJob;
+  async function loadOsm(bounds, myJob) {
+    const cancelled = () => myJob !== job;
     $('retryOsm').hidden = true;
-    cache.osm = {
-      water: { areas: [], lines: [], coast: [] },
-      green: Object.fromEntries(C.GREEN_KINDS.map((k) => [k, []])),
-      roads: { lines: [], urban: [] },
-    };
-    const failed = [];
-    for (const part of ['water', 'green', 'roads']) {
+    const src = val('source');
+    if (src === 'ofm') {
+      try {
+        const { model, z } = await fetchMvt(bounds, (d, n) => {
+          if (cancelled()) return;
+          for (const k of OSM_PARTS) setProgress(k, 'loading', `${d}/${n} teselas`);
+        }, cancelled);
+        if (cancelled()) return;
+        cache.osm = model;
+        await rerender();
+        const detail = z < 14 ? ` · detalle reducido (z${z})` : '';
+        for (const k of OSM_PARTS) setProgress(k, 'ok', summaries[k](model) + detail);
+      } catch (e) {
+        if (cancelled()) return;
+        console.error(e);
+        for (const k of OSM_PARTS) setProgress(k, 'error', e.message);
+        $('retryOsm').hidden = false;
+      }
+      return;
+    }
+    // Overpass: one query per part, in order, each drawn as soon as it arrives.
+    for (const part of OSM_PARTS) {
+      if (progress[part].state === 'ok') continue; // retry only what failed
+      setProgress(part, 'loading', 'en espera…');
+    }
+    for (const part of OSM_PARTS) {
+      if (progress[part].state === 'ok') continue;
       let data = osmCacheGet(part, bounds);
       if (!data) {
         const big = expand(bounds, 0.15);
         try {
-          data = await fetchOsm(big, part, (m) => !cancelled() && osmStatus(m), cancelled);
+          data = await fetchOverpass(big, part, (m) => !cancelled() && setProgress(part, 'loading', m), cancelled);
           if (cancelled()) return;
           osmCachePut(part, big, data);
         } catch (e) {
           if (cancelled()) return;
           console.error(e);
-          failed.push(`${PART_LABEL[part]}: ${e.message}`);
+          setProgress(part, 'error', e.message);
           continue;
         }
       }
       if (cancelled()) return;
       cache.osm[part] = data;
+      cache.osm.fillRule = 'evenodd';
       await rerender();
+      setProgress(part, 'ok', summaries[part](cache.osm));
     }
-    if (failed.length) {
-      osmStatus(`Falló Overpass (${failed.join('; ')}). Prueba «Reintentar OSM» más tarde. ` +
-        `Cargado: ${osmSummary(cache.osm)}.`, 'err');
-      $('retryOsm').hidden = false;
-    } else osmStatus(`OSM: ${osmSummary(cache.osm)}.`, 'ok');
+    $('retryOsm').hidden = !missing().length;
+  }
+
+  // Number of drawn pieces per layer, shown next to each switch.
+  const pieces = (d) => (d ? (d.match(/M/g) || []).length : 0);
+  function updateCounts(contourD, waterD, greenD, roadD) {
+    const counts = { minor: pieces(contourD.minor), major: pieces(contourD.major) };
+    if (waterD) {
+      counts.sea = pieces(waterD.sea);
+      counts.waterAreas = pieces(waterD.areas);
+      for (const k of C.LINE_KINDS) counts['w_' + k] = (waterD.lines[k] || []).length;
+    }
+    if (greenD) for (const k of C.GREEN_KINDS) counts['g_' + k] = pieces(greenD[k]);
+    if (roadD) {
+      for (const g of Object.keys(C.ROAD_GROUPS))
+        counts[g] = (roadD.groups[g] || []).reduce((a, p) => a + pieces(p.d), 0);
+      counts.urban = pieces(roadD.urban);
+    }
+    for (const tg of document.querySelectorAll('.tg[data-layer]')) {
+      const n = counts[tg.dataset.layer];
+      const em = tg.querySelector('em');
+      em.textContent = n === undefined ? '' : n;
+      em.classList.toggle('zero', n === 0);
+      em.title = n === undefined ? '' : `${n} elementos en el encuadre`;
+    }
   }
 
   async function rerender() {
     saveState();
-    if (!cache.raw) return;
+    if (!cache.raw) return refreshUi();
     const [W, H] = posterSize();
     if (W + 'x' + H !== cache.layoutKey) {
       $('stale').hidden = false; // aspect changed: needs a new frame
       layoutFrame();
-      return;
+      return refreshUi();
     }
     const layout = C.posterLayout(W, H);
     const box = C.frameBox(cache.frame, layout);
     const plan = cache.dem;
     const key = [val('interval'), val('smoothing')].join('|');
     if (cache.contourKey !== key) {
-      const t0 = performance.now();
       const sigma = val('smoothing') / C.metersPerPixel(cache.frame.lat, plan.z);
       const values = C.gaussianBlur(cache.raw, plan.w, plan.h, sigma);
       cache.contours = C.extractContours(values, plan.w, plan.h, Math.max(0.5, val('interval')), d3.contours);
       cache.contourKey = key;
-      console.log(`contours in ${(performance.now() - t0).toFixed(0)} ms`);
     }
+    // Counts are computed with every layer on, so switched-off layers still
+    // show how much they would add.
+    const all = Object.fromEntries(LAYERS.map((l) => [l, true]));
     const opts = {
       interval: Math.max(0.5, val('interval')),
       majorEvery: val('majorEvery'),
       minLength: val('minLength'),
-      layers: Object.fromEntries(LAYERS.map((l) => [l, val('ly_' + l)])),
+      layers: all,
       allSea: cache.seaFraction > 0.5, // only used when no coastline crosses the frame
     };
     const contourD = C.contourPaths(cache.contours, plan, box, layout, opts);
-    const waterD = cache.osm ? C.waterPaths(cache.osm.water, box, layout, opts) : null;
-    const greenD = cache.osm ? C.greenPaths(cache.osm.green, box, layout, opts) : null;
-    const roadD = cache.osm ? C.roadPaths(cache.osm.roads, box, layout, opts) : null;
+    const osmD = cache.osm;
+    const waterD = osmD ? C.waterPaths(osmD.water, box, layout, opts) : null;
+    const greenD = osmD ? C.greenPaths(osmD.green, box, layout, opts) : null;
+    const roadD = osmD ? C.roadPaths(osmD.roads, box, layout, opts) : null;
+    updateCounts(contourD, waterD, greenD, roadD);
     const style = {
       paper: val('paper'), mapBg: val('mapBg'), contour: val('contour'),
-      water: val('water'), green: val('green'), greenOpacity: val('greenOpacity'), road: val('road'), roadWidth: val('roadWidth'), urban: val('urban'), text: val('text'),
+      water: val('water'), green: val('green'), greenOpacity: val('greenOpacity'), road: val('road'),
+      roadWidth: val('roadWidth'), urban: val('urban'), text: val('text'),
       minorWidth: val('minorWidth'), majorWidth: val('majorWidth'), waterWidth: val('waterWidth'),
     };
     svgString = C.buildSvg({
-      layout, contourD, waterD, greenD, roadD, style, layers: opts.layers,
+      layout, contourD, waterD, greenD, roadD, style,
+      layers: Object.fromEntries(LAYERS.map((l) => [l, val('ly_' + l)])),
       title: val('title'), subtitle: val('subtitle'), fonts: await fontsPromise,
+      fillRule: (osmD && osmD.fillRule) || 'evenodd',
     });
     $('preview').innerHTML = svgString;
-    const c = cache.contours;
-    status(
-      `Listo. Altitud ${c.min.toFixed(0)}–${c.max.toFixed(0)} m, ${c.levels.length} curvas · ` +
-        `SVG ${(svgString.length / 1048576).toFixed(1)} MB`,
-      'ok'
-    );
-    $('dlSvg').disabled = $('dlPdf').disabled = false;
+    $('summary').textContent = `${W}×${H} mm · SVG ${(svgString.length / 1048576).toFixed(1)} MB`;
+    refreshUi();
   }
 
   // ---------- export ----------
@@ -448,29 +654,41 @@
     setTimeout(() => URL.revokeObjectURL(a.href), 5000);
   }
 
-  $('dlSvg').onclick = () =>
+  // Never download an incomplete or outdated poster without saying so.
+  // The note under the buttons already says what is missing; no dialogs.
+  const confirmDownload = () => true;
+
+  $('dlSvg').onclick = () => {
+    if (!confirmDownload()) return;
     download(new Blob([svgString], { type: 'image/svg+xml' }), fileBase() + '.svg');
+  };
 
   $('dlPdf').onclick = async () => {
+    if (!confirmDownload()) return;
     const [W, H] = posterSize();
+    $('dlPdf').disabled = true;
     status('Generando PDF…');
     try {
       const { jsPDF } = window.jspdf;
       const doc = new jsPDF({ unit: 'mm', format: [W, H], orientation: W > H ? 'l' : 'p', compress: true });
-      const el = $('preview').querySelector('svg');
-      await doc.svg(el, { x: 0, y: 0, width: W, height: H });
+      await doc.svg($('preview').querySelector('svg'), { x: 0, y: 0, width: W, height: H });
       doc.save(fileBase() + '.pdf');
-      status('PDF generado.', 'ok');
+      status('');
     } catch (e) {
       console.error(e);
-      status('Error PDF: ' + e.message, 'err');
+      status('Error al generar el PDF: ' + e.message, 'err');
+    } finally {
+      refreshUi();
     }
   };
 
   // ---------- events ----------
   $('generate').onclick = generate;
   $('retryOsm').onclick = () => {
-    if (cache.frame) loadOsm(C.frameBox(cache.frame, C.posterLayout(...posterSize())).bounds);
+    if (!cache.frame) return;
+    const box = C.frameBox(cache.frame, C.posterLayout(...posterSize()));
+    if (val('source') === 'ofm') for (const k of OSM_PARTS) setProgress(k, 'loading', 'reintentando…');
+    loadOsm(box.bounds, job);
   };
   // Only this button moves the map from the coordinates field; typing in it
   // just changes the poster text.
@@ -484,6 +702,11 @@
     map.setView(ll, map.getZoom()); // the frame is centred on the map
   };
   for (const f of FIELDS) $(f).addEventListener('change', rerender);
+  // Changing the data source invalidates the downloaded data.
+  $('source').addEventListener('change', () => {
+    if (cache.raw) $('stale').hidden = false;
+    refreshUi();
+  });
   // Poster size changes the frame's aspect; keep its centre and width.
   for (const id of ['size', 'customW', 'customH'])
     $(id).addEventListener('change', () => quietShowFrame(getFrame()));

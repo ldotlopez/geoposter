@@ -46,6 +46,7 @@ docs/        esta documentación y la imagen de ejemplo
 |---|---|
 | Leaflet 1.9.4 | Mapa interactivo para encuadrar |
 | d3-contour 4 (+ d3-array 3) | Marching squares para las curvas de nivel |
+| @mapbox/vector-tile 2 + pbf 4 | Decodificar teselas vectoriales (MVT). Se cargan con `import()` dinámico desde jsDelivr (`+esm`) solo cuando se usan |
 | opentype.js 1.3.4 | Convertir el texto del pie a trazados vectoriales |
 | jsPDF 2.5.2 + svg2pdf.js 2.2.4 | Exportar el SVG a PDF vectorial en el navegador |
 | Fuente Jost (Fontsource, WOFF) | Tipografía geométrica parecida a la del póster de referencia |
@@ -188,7 +189,76 @@ de unos 25 m.
 - **`seaFraction`.** Es la fracción de la rejilla a ≤ 0 m. Se calcula al
   generar y sirve para decidir el mar cuando no hay costa en el encuadre.
 
-## OpenStreetMap (Overpass)
+## OpenStreetMap: fuentes de datos
+
+Hay dos fuentes intercambiables (*Datos → Fuente*, campo `source`) que producen
+**el mismo modelo** (`{water, green, roads, fillRule}`), así que el resto del
+pipeline no distingue de dónde vienen los datos.
+
+| Fuente | Adaptador | Parser (core) |
+|---|---|---|
+| `ofm` (por defecto) | `fetchMvt`: teselas vectoriales de OpenFreeMap | `parseMvt` |
+| `overpass` | `fetchOverpass`: tres consultas a Overpass | `parseOsm` |
+| `none` | — | Solo relieve |
+
+### Por qué OpenFreeMap por defecto
+
+Overpass público estuvo saturado durante buena parte del desarrollo (502, 504,
+réplicas caídas, respuestas vacías con `remark`): un mismo póster podía tardar
+minutos o salir sin agua. Alternativas evaluadas:
+
+- **OpenFreeMap** (elegida): teselas vectoriales del esquema OpenMapTiles,
+  gratis, sin clave, CORS `*`, servidas desde CDN, zoom máximo 14 con detalle
+  casi completo. Cada tesela tarda de 30 a 150 ms; un encuadre de unos 6 km son
+  unas 20 teselas, menos de un segundo en total. Incluye el mar como polígono
+  (`water` con `class=ocean`), así que no hace falta reconstruirlo desde la
+  costa.
+- **VersaTiles** (esquema Shortbread) y **Protomaps**: viables, pero Protomaps
+  alojado pide clave y Shortbread obligaría a escribir otro parser. No se usan.
+- **MapTiler** y similares: piden clave.
+
+Pérdidas frente a Overpass: OpenMapTiles agrupa `residential`, `unclassified` y
+`living_street` en `class=minor`, que va a la capa *Calles*. Por debajo de
+z14 se generaliza: desaparecen caminos, senderos y elementos pequeños. Overpass
+se conserva como opción para quien necesite todo el detalle.
+
+### Teselas vectoriales (`fetchMvt` / `parseMvt`)
+
+- **TileJSON:** `https://tiles.openfreemap.org/planet` da la plantilla de URL
+  versionada; se cachea en memoria y se vuelve a pedir si falla.
+- **Zoom:** se usa z14 si el encuadre cabe en 150 teselas o menos; si no, se
+  baja de zoom hasta que quepa (como mínimo z8) y el panel avisa de «detalle
+  reducido».
+- **Descarga:** hasta 8 teselas en paralelo; cada una con 3 intentos y espera
+  creciente. Las respuestas 204/404 son teselas vacías. La caché HTTP del
+  navegador hace de caché: no se usa `localStorage`.
+- **Decodificación:** en el adaptador, de las capas `water`, `waterway`,
+  `landcover`, `landuse` y `transportation`, a objetos planos
+  `{type, props, geom}` en coordenadas de tesela (extent 4096). `parseMvt`
+  (puro, se puede probar en Node) los convierte a lon/lat y los clasifica:
+
+| Capa OMT | Regla | Destino |
+|---|---|---|
+| `water` | `class=ocean` | `water.sea` |
+| `water` | cualquier otra salvo `swimming_pool` | `water.areas` |
+| `waterway` | `class` ∈ river, canal, stream, drain, ditch | `water.lines` |
+| `landcover` | `wood` → bosque; `grass` con subclase park/garden/recreation_ground → parques, scrub/heath → matorral, el resto → prados; `farmland` orchard/vineyard → frutales | `green` |
+| `landuse` | `class=residential` | `roads.urban` |
+| `transportation` | motorway…tertiary tal cual; `minor` → `residential`; `service`, `track`; `path` según subclase (footway, cycleway, steps, pedestrian…) | `roads.lines` con el `kind` de OSM, así que reutiliza `ROAD_GROUPS` y sus grosores |
+
+- **Regla de relleno `nonzero`.** Los polígonos llegan recortados por tesela
+  con un margen de solape. Con `evenodd`, las zonas solapadas se anularían y
+  aparecerían agujeros. MVT garantiza la orientación (exteriores con área
+  positiva y los huecos al revés), así que con `nonzero` los solapes suman y
+  los huecos restan. El modelo lleva `fillRule` y `buildSvg` lo aplica a
+  vegetación, láminas y casco urbano. El mar usa siempre `nonzero`: el de
+  `seaPolygons` también tiene el mar en un sentido y las islas en el contrario
+  (comprobado numéricamente: +4000 frente a −100).
+- **Resultado visual.** No se ven costuras entre teselas, comprobado en
+  Molacillos y en el Grau de Castellón. Las líneas sí quedan partidas por
+  tesela, pero los extremos redondeados las hacen continuas.
+
+## Overpass
 
 ### Consultas
 
@@ -238,13 +308,13 @@ Overpass público está saturado con frecuencia: durante el desarrollo
   consulta pide `[timeout:90]`.
 - **Reintentos:** si fallan todos los servidores, se repite la ronda con esperas
   de 10, 20, 40 y 60 s, con cuenta atrás en el estado. Al final aparece el botón
-  **Reintentar OSM**, que no vuelve a descargar el DEM.
+  **Reintentar datos que faltan**, que solo repite lo que falló (no el DEM).
 - **Respuestas no válidas.** Las que no son JSON (páginas HTML de error con
   código 200) se rechazan. **Las respuestas con `remark` de error también.**
   Overpass, al agotar el tiempo, puede devolver 200 con datos parciales o
   vacíos y un `remark: "runtime error: Query timed out…"`. Antes se guardaban en
   caché y el póster salía sin ríos de forma persistente.
-- **Cancelación:** un contador `osmJob` invalida las cargas anteriores al
+- **Cancelación:** un contador `job` invalida las cargas anteriores al
   generar de nuevo.
 - **Caché en `localStorage`** (`contour-poster-osm-v3`), una entrada por parte,
   de las 6 más recientes. Se piden datos de un área un 15 % mayor por lado, para
@@ -343,6 +413,40 @@ significa «visible en el póster». Si está marcada, se dibuja con un relleno
 suave (`#dcd3ce`) debajo de las curvas y las vías. Si no, se emite oculta. Viene
 desmarcada por defecto, para que el póster básico no cambie. svg2pdf respeta el
 `display:none`, así que la capa oculta no sale en el PDF.
+
+## Interfaz y estado de carga
+
+- **Distribución:** barra lateral (Póster, Datos, Capas, Ajustes avanzados
+  plegables y barra de descarga fija), mapa con el recuadro y vista previa.
+  Las capas van agrupadas (Fondo, Relieve, Agua, Vegetación, Vías y Texto),
+  cada grupo con sus selectores de color, e interruptores en vez de casillas.
+  Todos los `id` de los campos se conservaron, así que los permalinks antiguos
+  siguen funcionando, salvo `useOsm`, sustituido por `source`.
+- **Progreso por fuente:** el estado (`progress`) tiene cuatro entradas (dem,
+  water, green y roads), cada una con un valor `off|loading|ok|error` y un
+  mensaje. El panel *Datos* las muestra con un icono y un «micro-debug» de lo
+  que se está haciendo («12/20 teselas», «consultando overpass-api.de…»,
+  «servidor saturado; reintento 1/4 en 9 s») o un resumen final («55 cauces ·
+  1 láminas»).
+- **Bloqueo de capas:** mientras una fuente carga, los interruptores de su
+  grupo (`.group[data-src]`) quedan desactivados y en un estado neutro, en
+  gris y con la bola centrada: ni activados ni desactivados.
+- **Descarga de pósters incompletos.** Al principio las descargas se
+  bloqueaban hasta terminar todo y pedían confirmación con un diálogo si algo
+  había fallado. El usuario prefirió **no bloquear**: la descarga está siempre
+  disponible y una nota discreta bajo los botones avisa de que el póster
+  puede estar incompleto, de qué falta o de que el encuadre cambió. La vista
+  previa muestra además una etiqueta («Vista previa incompleta · cargando…»,
+  «Póster incompleto · falta…», «La vista previa es del encuadre anterior»).
+  Con eso el usuario decide.
+- **Recuentos por capa:** junto a cada interruptor se muestra el número de
+  trazados que la capa tiene dentro del encuadre. Se cuentan los `M` del path,
+  calculando todas las capas aunque estén apagadas. Un 0 indica que la capa
+  saldrá vacía.
+- **Reintento:** «Reintentar datos que faltan» repite solo lo que falló. Con
+  Overpass se saltan las partes que ya están en `ok`.
+- **Cancelación:** un contador `job` invalida las cargas en curso al volver a
+  generar.
 
 ## Exportación
 

@@ -463,6 +463,73 @@
     return { water, green, roads };
   }
 
+  // ---------- OSM via vector tiles (OpenMapTiles schema, e.g. OpenFreeMap) ----------
+  // Input: [{ z, x, y, extent, layers: { name: [{ type, props, geom }] } }] where
+  // type is 1/2/3 (point/line/polygon) and geom is a list of rings/lines of
+  // [x, y] tile coordinates. Output: the same model as parseOsm, plus
+  // water.sea (ocean polygons) and fillRule 'nonzero': tiles overlap in their
+  // buffers and MVT rings have consistent winding, so even-odd would punch holes.
+  const OMT_ROAD = {
+    motorway: 'motorway', trunk: 'trunk', primary: 'primary', secondary: 'secondary',
+    tertiary: 'tertiary', minor: 'residential', service: 'service', track: 'track',
+  };
+  const OMT_PATH = ['pedestrian', 'footway', 'cycleway', 'steps', 'bridleway', 'path'];
+
+  function omtGreen(cls, sub) {
+    if (cls === 'wood') return 'forest';
+    if (cls === 'grass') {
+      if (['park', 'garden', 'recreation_ground'].includes(sub)) return 'park';
+      if (['scrub', 'heath'].includes(sub)) return 'scrub';
+      return 'grass';
+    }
+    if (cls === 'farmland' && ['orchard', 'vineyard'].includes(sub)) return 'orchard';
+    return null;
+  }
+
+  function parseMvt(tiles) {
+    const water = { areas: [], lines: [], coast: [], sea: [] };
+    const green = Object.fromEntries(GREEN_KINDS.map((k) => [k, []]));
+    const roads = { lines: [], urban: [] };
+    for (const t of tiles) {
+      const n = 2 ** t.z;
+      const ll = ([x, y]) => [
+        xToLon(((t.x + x / t.extent) / n) * TILE),
+        yToLat(((t.y + y / t.extent) / n) * TILE),
+      ];
+      const area = (f) => f.geom.map((r) => r.map(ll));
+      const feats = (name, type) => (t.layers[name] || []).filter((f) => f.type === type);
+      for (const f of feats('water', 3))
+        if (f.props.class === 'ocean') water.sea.push(area(f));
+        else if (f.props.class !== 'swimming_pool') water.areas.push(area(f));
+      for (const f of feats('waterway', 2))
+        if (LINE_KINDS.includes(f.props.class))
+          for (const l of f.geom) water.lines.push({ kind: f.props.class, coords: l.map(ll) });
+      for (const f of feats('landcover', 3)) {
+        const g = omtGreen(f.props.class, f.props.subclass);
+        if (g) green[g].push(area(f));
+      }
+      for (const f of feats('landuse', 3)) if (f.props.class === 'residential') roads.urban.push(area(f));
+      for (const f of feats('transportation', 2)) {
+        const kind = f.props.class === 'path'
+          ? (OMT_PATH.includes(f.props.subclass) ? f.props.subclass : 'path')
+          : OMT_ROAD[f.props.class];
+        if (kind) for (const l of f.geom) roads.lines.push({ kind, coords: l.map(ll) });
+      }
+    }
+    return { water, green, roads, fillRule: 'nonzero' };
+  }
+
+  // Tiles of zoom z covering geographic bounds.
+  function tilesFor(b, z) {
+    const n = 2 ** z;
+    const tx = (lon) => Math.floor((lonToX(lon) / TILE) * n);
+    const ty = (lat) => Math.floor((latToY(lat) / TILE) * n);
+    const out = [];
+    for (let y = ty(b.north); y <= ty(b.south); y++)
+      for (let x = tx(b.west); x <= tx(b.east); x++) out.push({ z, x, y });
+    return out;
+  }
+
   // ---------- SVG assembly ----------
   const fmt = (n) => Math.round(n * 100) / 100;
 
@@ -520,9 +587,13 @@
         (lines[l.kind] = lines[l.kind] || []).push(simplify(piece, 0.02));
     }
     const areas = opts.layers.waterAreas ? pathData(areaPolys(water.areas, box, rect), true) : '';
-    const sea = opts.layers.sea
-      ? pathData(seaPolygons((water.coast || []).map((c) => c.map(proj)), rect, opts.allSea), true)
-      : '';
+    // Sea: ready-made ocean polygons (vector tiles) or built from coastlines
+    // (Overpass). Both have sea clockwise / land anticlockwise: nonzero fill.
+    const sea = !opts.layers.sea
+      ? ''
+      : pathData(water.sea
+        ? areaPolys(water.sea, box, rect)
+        : seaPolygons((water.coast || []).map((c) => c.map(proj)), rect, opts.allSea), true);
     return { areas, lines, sea };
   }
 
@@ -711,7 +782,7 @@
   // Bottom-to-top drawing order of the water line layers.
   const WATER_ORDER = ['ditch', 'drain', 'stream', 'canal', 'river'];
 
-  function buildSvg({ layout, contourD, waterD, greenD, roadD, style, layers, title, subtitle, fonts }) {
+  function buildSvg({ layout, contourD, waterD, greenD, roadD, style, layers, title, subtitle, fonts, fillRule = 'evenodd' }) {
     const { W, H, map } = layout;
     const L = layers;
     const p = (attrs, d) => (d ? `<path ${attrs} d="${d}"/>` : '');
@@ -724,19 +795,19 @@
     for (const k of GREEN_KINDS)
       if (L['g_' + k])
         out.push(layer('verde-' + k, 'Verde - ' + LABELS[k],
-          p(`fill="${style.green}" fill-opacity="${style.greenOpacity}" fill-rule="evenodd"`, greenD && greenD[k])));
+          p(`fill="${style.green}" fill-opacity="${style.greenOpacity}" fill-rule="${fillRule}"`, greenD && greenD[k])));
     // Urban area (OSM landuse=residential): visible when its layer is on; when
     // off it is still emitted, hidden, as a clipping template for Inkscape.
     const urban = layer('casco-urbano', L.urban ? 'Casco urbano' : 'Casco urbano (oculta)',
-      p(`fill="${style.urban}" fill-rule="evenodd"`, roadD && roadD.urban));
+      p(`fill="${style.urban}" fill-rule="${fillRule}"`, roadD && roadD.urban));
     out.push(L.urban ? urban : urban.replace('<g ', '<g style="display:none" '));
     const cAttrs = `fill="none" stroke="${style.contour}" stroke-linejoin="round" stroke-linecap="round"`;
     if (L.minor) out.push(layer('curvas', 'Curvas de nivel', p(`${cAttrs} stroke-width="${style.minorWidth}"`, contourD.minor)));
     if (L.major) out.push(layer('curvas-maestras', 'Curvas maestras', p(`${cAttrs} stroke-width="${style.majorWidth}"`, contourD.major)));
     if (L.sea)
-      out.push(layer('mar', 'Agua - Mar', p(`fill="${style.water}" fill-rule="evenodd"`, waterD && waterD.sea)));
+      out.push(layer('mar', 'Agua - Mar', p(`fill="${style.water}" fill-rule="nonzero"`, waterD && waterD.sea)));
     if (L.waterAreas)
-      out.push(layer('agua-laminas', 'Agua - Láminas', p(`fill="${style.water}" fill-rule="evenodd"`, waterD && waterD.areas)));
+      out.push(layer('agua-laminas', 'Agua - Láminas', p(`fill="${style.water}" fill-rule="${fillRule}"`, waterD && waterD.areas)));
     for (const kind of WATER_ORDER)
       if (L['w_' + kind]) {
         const lines = waterD && waterD.lines[kind];
@@ -768,7 +839,7 @@
     chooseZoom, planDem, decodeTerrarium, countNoData, fillFromAncestor, cleanDem,
     gaussianBlur, extractContours,
     simplify, clipPolyline, clipPolygon, assembleRings, seaPolygons,
-    overpassQuery, parseOsm, contourPaths, waterPaths, greenPaths, roadPaths, buildSvg,
+    overpassQuery, parseOsm, parseMvt, tilesFor, contourPaths, waterPaths, greenPaths, roadPaths, buildSvg,
     LINE_KINDS, GREEN_KINDS, ROAD_GROUPS,
   };
   root.PosterCore = api;

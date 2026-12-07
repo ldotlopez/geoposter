@@ -3,156 +3,280 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Póster de curvas de nivel</title>
+<title>GeoPoster · pósters de curvas de nivel</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/jost@5/400.css">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/jost@5/500.css">
 <style>
+  :root {
+    --bg: #f4f2ee; --card: #fff; --line: #e4e0d8; --ink: #23211e; --muted: #7b756c;
+    --accent: #c8553d; --accent-ink: #fff; --ok: #3d8b5a; --warn: #c48a12; --err: #c0392b;
+    --radius: 10px;
+  }
   * { box-sizing: border-box; }
-  body { margin: 0; font: 13px/1.35 system-ui, sans-serif; color: #222; height: 100vh;
-         display: grid; grid-template-columns: 290px 1fr 1fr; }
-  #side { overflow-y: auto; padding: 12px 14px; background: #f6f5f2; border-right: 1px solid #ddd; }
-  #side h1 { font-size: 16px; margin: 0 0 8px; }
-  fieldset { border: 1px solid #d6d3cc; border-radius: 6px; margin: 0 0 10px; padding: 6px 10px 8px; }
-  legend { font-weight: 600; padding: 0 4px; }
-  label { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: 4px 0; }
-  label.chk { justify-content: flex-start; }
-  input[type=number] { width: 70px; }
-  input[type=text] { width: 100%; }
-  input[type=color] { width: 44px; height: 22px; padding: 0; border: 1px solid #bbb; }
+  [hidden] { display: none !important; }
+  body { margin: 0; height: 100vh; display: grid; grid-template-columns: 360px 1fr minmax(320px, 0.9fr);
+         font: 13px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--ink); background: var(--bg); }
+  button, input, select { font: inherit; color: inherit; }
+
+  /* ---------- sidebar ---------- */
+  #side { display: flex; flex-direction: column; min-height: 0; background: var(--bg); border-right: 1px solid var(--line); }
+  #side header { padding: 16px 18px 10px; }
+  #side h1 { margin: 0; font: 500 22px/1 Jost, system-ui, sans-serif; letter-spacing: .02em; }
+  #side h1 small { font: 400 12px system-ui, sans-serif; color: var(--muted); letter-spacing: 0; margin-left: 6px; }
+  #scroll { flex: 1; overflow-y: auto; padding: 0 12px 12px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 14px; margin-bottom: 10px; }
+  .card h2 { margin: 0 0 10px; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; color: var(--muted);
+             display: flex; align-items: center; justify-content: space-between; }
+  .field { display: grid; gap: 4px; margin-bottom: 10px; }
+  .field:last-child { margin-bottom: 0; }
+  .field > span { font-size: 12px; color: var(--muted); }
   .row { display: flex; gap: 6px; }
-  .row input[type=text] { flex: 1; min-width: 0; }
-  .field { margin: 4px 0 2px; } .field > label { margin: 0 0 3px; }
-  button { font: inherit; padding: 6px 10px; border-radius: 5px; border: 1px solid #999; background: #fff; cursor: pointer; }
-  button.primary { background: #c8553d; color: #fff; border-color: #a7432e; font-weight: 600; width: 100%; padding: 9px; }
-  button:disabled { opacity: .5; cursor: default; }
-  .hint { color: #777; font-size: 11.5px; margin: 2px 0 6px; }
-  #status { margin: 8px 0; min-height: 2.6em; font-size: 12px; }
-  #osmStatus { margin: 0 0 8px; font-size: 12px; }
-  #status.err, #osmStatus.err { color: #b3261e; } #status.ok, #osmStatus.ok { color: #2e7d32; }
-  #stale { background: #fff3cd; border: 1px solid #e0c46c; padding: 6px; border-radius: 5px; font-size: 12px; }
+  .row > input, .row > select { flex: 1; min-width: 0; }
+  input[type=text], input[type=number], select {
+    border: 1px solid var(--line); border-radius: 7px; padding: 7px 9px; background: #fff; width: 100%; min-width: 0; }
+  input[type=text]:focus, input[type=number]:focus, select:focus { outline: 2px solid #c8553d40; border-color: var(--accent); }
+  .btn { border: 1px solid var(--line); background: #fff; border-radius: 7px; padding: 7px 12px; cursor: pointer; }
+  .btn:hover:not(:disabled) { border-color: #cfc8bc; background: #faf8f5; }
+  .btn:disabled { opacity: .45; cursor: not-allowed; }
+  .btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; padding: 10px; width: 100%; }
+  .btn.primary:hover:not(:disabled) { background: #b4482f; }
+  .hint { color: var(--muted); font-size: 12px; margin: 6px 0 0; }
+
+  /* progress */
+  #progress { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 6px; }
+  #progress li { display: grid; grid-template-columns: 18px 82px 1fr; align-items: center; gap: 6px; font-size: 12px; }
+  #progress li b { font-weight: 600; }
+  #progress li span { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #progress li i { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--line); display: inline-block; }
+  #progress li.loading i { border-color: var(--accent); border-right-color: transparent; animation: spin .8s linear infinite; }
+  #progress li.ok i { border-color: var(--ok); background: var(--ok); box-shadow: inset 0 0 0 2px #fff; }
+  #progress li.error i { border-color: var(--err); background: var(--err); box-shadow: inset 0 0 0 2px #fff; }
+  #progress li.error span { color: var(--err); white-space: normal; }
+  #progress li.off { opacity: .45; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .banner { border-radius: 7px; padding: 8px 10px; font-size: 12px; margin-top: 10px; }
+  .banner.warn { background: #fdf3dc; border: 1px solid #efd59b; color: #7a5a12; }
+  #status:empty { display: none; }
+  #status.err { background: #fbe9e7; border: 1px solid #f0c2bb; color: var(--err); }
+  #status.info { background: #eef3f7; border: 1px solid #d3dee8; color: #3d5466; }
+
+  /* layers */
+  .group { border-top: 1px solid var(--line); padding: 8px 0 4px; }
+  .group:first-of-type { border-top: 0; padding-top: 0; }
+  .ghead { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; font-weight: 600; }
+  .ghead .sw { margin-left: auto; display: flex; gap: 4px; }
+  input[type=color] { -webkit-appearance: none; appearance: none; width: 22px; height: 22px; padding: 0; border: 1px solid var(--line);
+                      border-radius: 50%; cursor: pointer; background: none; }
+  input[type=color]::-webkit-color-swatch-wrapper { padding: 2px; }
+  input[type=color]::-webkit-color-swatch { border: 0; border-radius: 50%; }
+  input[type=color]::-moz-color-swatch { border: 0; border-radius: 50%; }
+  .tgs { display: grid; grid-template-columns: 1fr 1fr; column-gap: 10px; }
+  .tg { display: flex; align-items: center; gap: 8px; padding: 4px 0; cursor: pointer; min-width: 0; }
+  .tg span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tg em { margin-left: auto; font-style: normal; font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .tg em.zero { color: #b9b2a6; }
+  .tg.loading { opacity: .5; cursor: progress; }
+  .tg.loading em::after { content: "…"; }
+  .tg.error em { color: var(--err); }
+  /* switch */
+  .tg input { -webkit-appearance: none; appearance: none; flex: none; width: 28px; height: 16px; border-radius: 9px; background: #d9d4ca;
+              position: relative; margin: 0; cursor: inherit; transition: background .15s; }
+  .tg input::after { content: ""; position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%; background: #fff;
+                     transition: transform .15s; box-shadow: 0 1px 2px #0003; }
+  .tg input:checked { background: var(--accent); }
+  .tg input:checked::after { transform: translateX(12px); }
+  .tg input:disabled { cursor: progress; }
+  /* loading: neither on nor off */
+  .tg.loading input { background: #e6e1d8; }
+  .tg.loading input::after { transform: translateX(6px); background: #f7f5f1; box-shadow: none; }
+
+  /* advanced */
+  details.card { padding: 0; }
+  details.card summary { padding: 12px 14px; cursor: pointer; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+  details.card > div { padding: 0 14px 12px; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 10px; }
+  .grid2 .field { margin: 0; }
+
+  /* action bar */
+  #actions { padding: 10px 12px 12px; border-top: 1px solid var(--line); background: var(--card); }
+  #actions .row .btn { flex: 1; padding: 9px; font-weight: 600; }
+  #actions .btn.warn { border-color: #efd59b; background: #fdf3dc; }
+  #dlNote { font-size: 11.5px; color: var(--muted); margin: 0 0 8px; font-style: italic; }
+  #dlNote.warn { color: #7a5a12; }
+  #dlNote:empty { display: none; }
+  footer { font-size: 11px; color: var(--muted); padding: 0 6px; }
+  footer a { color: inherit; }
+
+  /* ---------- map ---------- */
   #mapwrap { position: relative; overflow: hidden; }
   #map { position: absolute; inset: 0; }
-  #frame { position: absolute; z-index: 500; pointer-events: none; border: 2px solid #c8553d;
-           box-shadow: 0 0 0 9999px rgba(30,30,30,.35); }
-  #frame::after { content: '+'; position: absolute; left: 50%; top: 50%; transform: translate(-50%,-52%);
-                  color: #c8553d; font-size: 22px; }
-  #previewwrap { overflow: auto; background: #e9e7e2; display: flex; align-items: flex-start; justify-content: center; padding: 24px; }
-  #preview { width: 100%; max-width: 620px; }
-  #preview svg { width: 100%; height: auto; display: block; box-shadow: 0 4px 20px rgba(0,0,0,.25); background: #fff; }
-  #preview:empty::before { content: 'Encuadra el área en el mapa y pulsa «Generar».'; color: #777; }
-  .cols { display: grid; grid-template-columns: 1fr 1fr; column-gap: 8px; }
+  #frame { position: absolute; z-index: 500; pointer-events: none; border: 2px solid var(--accent); border-radius: 2px;
+           box-shadow: 0 0 0 9999px rgba(35, 33, 30, .32); }
+  #frame::after { content: "+"; position: absolute; left: 50%; top: 50%; transform: translate(-50%, -52%); color: var(--accent); font-size: 22px; }
+  .chip { position: absolute; z-index: 600; left: 50%; transform: translateX(-50%); bottom: 14px; background: #23211ee6; color: #fff;
+          padding: 6px 12px; border-radius: 20px; font-size: 12px; pointer-events: none; white-space: nowrap; }
+
+  /* ---------- preview ---------- */
+  #previewwrap { position: relative; overflow: auto; display: flex; flex-direction: column; align-items: center; padding: 28px 24px; }
+  #preview { width: 100%; max-width: 620px; position: relative; }
+  #preview svg { width: 100%; height: auto; display: block; background: #fff; box-shadow: 0 10px 30px #0002, 0 2px 6px #0001; border-radius: 2px; }
+  #preview:empty { aspect-ratio: 210 / 297; border: 2px dashed #d6d0c5; border-radius: 6px; display: grid; place-items: center; }
+  #preview:empty::before { content: "Encuadra el área en el mapa y pulsa «Generar»"; color: var(--muted); padding: 20px; text-align: center; }
+  #previewBadge { position: sticky; top: 0; z-index: 2; margin: -14px 0 12px; padding: 7px 14px; border-radius: 20px; font-size: 12px; font-weight: 600;
+                  box-shadow: 0 2px 8px #0002; display: flex; gap: 8px; align-items: center; }
+  #previewBadge[hidden] { display: none; }
+  #previewBadge.loading { background: #23211e; color: #fff; }
+  #previewBadge.loading::before { content: ""; width: 10px; height: 10px; border-radius: 50%; border: 2px solid #fff; border-right-color: transparent; animation: spin .8s linear infinite; }
+  #previewBadge.error { background: var(--err); color: #fff; }
+  #previewBadge.stale { background: #fdf3dc; color: #7a5a12; border: 1px solid #efd59b; }
+  #summary { font-size: 12px; color: var(--muted); margin-top: 12px; text-align: center; }
 </style>
 </head>
 <body>
 <aside id="side">
-  <h1>Póster de curvas de nivel</h1>
-  <p class="hint">Mueve y haz zoom en el mapa: el recuadro es el área del póster. Luego pulsa «Generar».</p>
+  <header><h1>GeoPoster<small>curvas de nivel</small></h1></header>
+  <div id="scroll">
 
-  <fieldset>
-    <legend>Póster</legend>
-    <label>Tamaño
-      <select id="size">
-        <option value="A4" selected>A4 (210×297 mm)</option>
-        <option value="30x40">30×40 cm</option>
-        <option value="40x50">40×50 cm</option>
-        <option value="50x70">50×70 cm</option>
-        <option value="61x91">61×91 cm</option>
-        <option value="A3">A3</option>
-        <option value="A2">A2</option>
-        <option value="custom">Personalizado</option>
-      </select>
-    </label>
-    <div id="customSize" hidden>
-      <label>Ancho (mm) <input type="number" id="customW" value="210"></label>
-      <label>Alto (mm) <input type="number" id="customH" value="297"></label>
-    </div>
-    <label>Título <input type="text" id="title" value="MOLACILLOS, ESPAÑA" style="width:160px"></label>
-    <div class="field" title="Se actualiza al mover el mapa; editarlo solo cambia el texto del póster. «Ir» centra el mapa en estas coordenadas">
-      <label for="subtitle">Coordenadas</label>
-      <div class="row"><input type="text" id="subtitle" value="41.58234°N / 5.66414°W"><button id="goto" type="button">Ir</button></div>
-    </div>
-  </fieldset>
+    <section class="card">
+      <h2>Póster</h2>
+      <div class="field"><span>Tamaño</span>
+        <select id="size">
+          <option value="A4" selected>A4 · 210×297 mm</option>
+          <option value="A3">A3 · 297×420 mm</option>
+          <option value="A2">A2 · 420×594 mm</option>
+          <option value="30x40">30×40 cm</option>
+          <option value="40x50">40×50 cm</option>
+          <option value="50x70">50×70 cm</option>
+          <option value="61x91">61×91 cm</option>
+          <option value="custom">Personalizado…</option>
+        </select>
+      </div>
+      <div id="customSize" class="grid2" hidden style="margin-bottom:10px">
+        <label class="field"><span>Ancho (mm)</span><input type="number" id="customW" value="210"></label>
+        <label class="field"><span>Alto (mm)</span><input type="number" id="customH" value="297"></label>
+      </div>
+      <label class="field"><span>Título</span><input type="text" id="title" value="MOLACILLOS, ESPAÑA"></label>
+      <div class="field" title="Se actualiza al mover el mapa. Editarlo solo cambia el texto del póster; «Ir» centra el mapa en estas coordenadas.">
+        <span>Coordenadas</span>
+        <div class="row"><input type="text" id="subtitle" value="41.58234°N / 5.66414°W"><button id="goto" type="button" class="btn">Ir</button></div>
+      </div>
+    </section>
 
-  <button id="generate" class="primary">Generar</button>
-  <div id="stale" hidden>El encuadre ha cambiado: pulsa «Generar» para descargar los datos del área nueva.</div>
-  <div id="status"></div>
-  <div id="osmStatus"></div>
-  <button id="retryOsm" hidden style="margin-bottom:8px">Reintentar OSM</button>
-  <div class="row">
-    <button id="dlSvg" disabled>Descargar SVG</button>
-    <button id="dlPdf" disabled>Descargar PDF</button>
+    <section class="card">
+      <h2>Datos</h2>
+      <div class="field"><span>Fuente de agua, vegetación y vías</span>
+        <select id="source">
+          <option value="ofm" selected>OpenFreeMap · rápida y fiable</option>
+          <option value="overpass">Overpass · máximo detalle, inestable</option>
+          <option value="none">Ninguna · solo relieve</option>
+        </select>
+      </div>
+      <button id="generate" class="btn primary">Generar</button>
+      <ul id="progress">
+        <li id="pg_dem" class="off"><i></i><b>Relieve</b><span>—</span></li>
+        <li id="pg_water" class="off"><i></i><b>Agua</b><span>—</span></li>
+        <li id="pg_green" class="off"><i></i><b>Vegetación</b><span>—</span></li>
+        <li id="pg_roads" class="off"><i></i><b>Vías</b><span>—</span></li>
+      </ul>
+      <button id="retryOsm" class="btn" hidden style="margin-top:10px;width:100%">Reintentar datos que faltan</button>
+      <div id="stale" class="banner warn" hidden>El encuadre ha cambiado: pulsa «Generar» para cargar el área nueva.</div>
+      <div id="status" class="banner"></div>
+    </section>
+
+    <section class="card">
+      <h2>Capas</h2>
+      <div class="group">
+        <div class="ghead">Fondo<span class="sw"><input type="color" id="paper" value="#ffffff" title="Papel (marco)"><input type="color" id="mapBg" value="#eceae2" title="Fondo del mapa"></span></div>
+      </div>
+      <div class="group" data-src="dem">
+        <div class="ghead">Relieve<span class="sw"><input type="color" id="contour" value="#ae7c61" title="Color de las curvas"></span></div>
+        <div class="tgs">
+          <label class="tg" data-layer="minor"><input type="checkbox" id="ly_minor" checked><span>Curvas</span><em></em></label>
+          <label class="tg" data-layer="major"><input type="checkbox" id="ly_major" checked><span>Maestras</span><em></em></label>
+        </div>
+      </div>
+      <div class="group" data-src="water">
+        <div class="ghead">Agua<span class="sw"><input type="color" id="water" value="#a0c7bd" title="Color del agua"></span></div>
+        <div class="tgs">
+          <label class="tg" data-layer="sea"><input type="checkbox" id="ly_sea" checked><span>Mar</span><em></em></label>
+          <label class="tg" data-layer="waterAreas"><input type="checkbox" id="ly_waterAreas" checked><span>Embalses y lagos</span><em></em></label>
+          <label class="tg" data-layer="w_river"><input type="checkbox" id="ly_w_river" checked><span>Ríos</span><em></em></label>
+          <label class="tg" data-layer="w_canal"><input type="checkbox" id="ly_w_canal" checked><span>Canales</span><em></em></label>
+          <label class="tg" data-layer="w_stream"><input type="checkbox" id="ly_w_stream" checked><span>Arroyos</span><em></em></label>
+          <label class="tg" data-layer="w_ditch"><input type="checkbox" id="ly_w_ditch"><span>Acequias</span><em></em></label>
+          <label class="tg" data-layer="w_drain"><input type="checkbox" id="ly_w_drain"><span>Desagües</span><em></em></label>
+        </div>
+      </div>
+      <div class="group" data-src="green">
+        <div class="ghead">Vegetación<span class="sw"><input type="color" id="green" value="#b4cdaf" title="Color de la vegetación"></span></div>
+        <div class="tgs">
+          <label class="tg" data-layer="g_forest"><input type="checkbox" id="ly_g_forest" checked><span>Bosque</span><em></em></label>
+          <label class="tg" data-layer="g_park"><input type="checkbox" id="ly_g_park" checked><span>Parques</span><em></em></label>
+          <label class="tg" data-layer="g_grass"><input type="checkbox" id="ly_g_grass"><span>Prados</span><em></em></label>
+          <label class="tg" data-layer="g_scrub"><input type="checkbox" id="ly_g_scrub"><span>Matorral</span><em></em></label>
+          <label class="tg" data-layer="g_orchard"><input type="checkbox" id="ly_g_orchard"><span>Frutales y viña</span><em></em></label>
+        </div>
+      </div>
+      <div class="group" data-src="roads">
+        <div class="ghead">Vías<span class="sw"><input type="color" id="road" value="#8c7b68" title="Color de las vías"><input type="color" id="urban" value="#dcd3ce" title="Color del casco urbano"></span></div>
+        <div class="tgs">
+          <label class="tg" data-layer="r_major"><input type="checkbox" id="ly_r_major" checked><span>Carreteras princ.</span><em></em></label>
+          <label class="tg" data-layer="r_minor"><input type="checkbox" id="ly_r_minor" checked><span>Carreteras sec.</span><em></em></label>
+          <label class="tg" data-layer="r_street"><input type="checkbox" id="ly_r_street" checked><span>Calles</span><em></em></label>
+          <label class="tg" data-layer="r_service"><input type="checkbox" id="ly_r_service" checked><span>Servicio</span><em></em></label>
+          <label class="tg" data-layer="r_track"><input type="checkbox" id="ly_r_track" checked><span>Caminos</span><em></em></label>
+          <label class="tg" data-layer="r_path"><input type="checkbox" id="ly_r_path" checked><span>Senderos</span><em></em></label>
+          <label class="tg" data-layer="urban" title="Suelo residencial. Desmarcado, va igualmente en el SVG como capa oculta (plantilla de recorte en Inkscape)"><input type="checkbox" id="ly_urban"><span>Casco urbano</span><em></em></label>
+        </div>
+      </div>
+      <div class="group">
+        <div class="ghead">Texto<span class="sw"><input type="color" id="text" value="#0e1111" title="Color del texto"></span></div>
+        <div class="tgs">
+          <label class="tg"><input type="checkbox" id="ly_title" checked><span>Título</span></label>
+          <label class="tg"><input type="checkbox" id="ly_subtitle" checked><span>Coordenadas</span></label>
+        </div>
+      </div>
+    </section>
+
+    <details class="card">
+      <summary>Ajustes avanzados</summary>
+      <div>
+        <div class="grid2">
+          <label class="field"><span>Equidistancia (m)</span><input type="number" id="interval" value="5" min="0.5" step="0.5"></label>
+          <label class="field"><span>Maestra cada N</span><input type="number" id="majorEvery" value="5" min="0" step="1"></label>
+          <label class="field"><span>Suavizado (m)</span><input type="number" id="smoothing" value="40" min="0" step="5"></label>
+          <label class="field"><span>Quitar anillos &lt; mm</span><input type="number" id="minLength" value="4" min="0" step="1"></label>
+          <label class="field"><span>Grosor curvas (mm)</span><input type="number" id="minorWidth" value="0.12" step="0.05" min="0.05"></label>
+          <label class="field"><span>Grosor maestras (mm)</span><input type="number" id="majorWidth" value="0.3" step="0.05" min="0.05"></label>
+          <label class="field"><span>Factor ríos</span><input type="number" id="waterWidth" value="1" step="0.1" min="0.1"></label>
+          <label class="field"><span>Factor vías</span><input type="number" id="roadWidth" value="1" step="0.1" min="0.1"></label>
+          <label class="field"><span>Opacidad verde</span><input type="number" id="greenOpacity" value="1" step="0.1" min="0" max="1"></label>
+          <label class="field"><span>Resolución relieve</span>
+            <select id="demZoom"><option value="auto" selected>auto</option><option>11</option><option>12</option><option>13</option></select></label>
+        </div>
+        <p class="hint">Cambiar la resolución del relieve requiere «Generar».</p>
+      </div>
+    </details>
+
+    <footer>
+      Datos © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> (ODbL) ·
+      relieve EU-DEM / SRTM vía AWS Terrain Tiles ·
+      <a href="https://github.com/ldotlopez/geoposter" target="_blank" rel="noopener">código</a>
+    </footer>
   </div>
 
-  <fieldset style="margin-top:10px">
-    <legend>Capas</legend>
-    <div class="cols">
-      <label class="chk"><input type="checkbox" id="ly_minor" checked> Curvas</label>
-      <label class="chk"><input type="checkbox" id="ly_major" checked> Curvas maestras</label>
-      <label class="chk"><input type="checkbox" id="ly_sea" checked> Mar</label>
-      <label class="chk"><input type="checkbox" id="ly_waterAreas" checked> Láminas de agua</label>
-      <label class="chk"><input type="checkbox" id="ly_w_river" checked> Ríos</label>
-      <label class="chk"><input type="checkbox" id="ly_w_canal" checked> Canales</label>
-      <label class="chk"><input type="checkbox" id="ly_w_stream" checked> Arroyos</label>
-      <label class="chk"><input type="checkbox" id="ly_w_drain"> Desagües</label>
-      <label class="chk"><input type="checkbox" id="ly_w_ditch"> Acequias</label>
-      <label class="chk"><input type="checkbox" id="ly_g_forest" checked> Bosque</label>
-      <label class="chk"><input type="checkbox" id="ly_g_park" checked> Parques</label>
-      <label class="chk"><input type="checkbox" id="ly_g_grass"> Prados</label>
-      <label class="chk"><input type="checkbox" id="ly_g_scrub"> Matorral</label>
-      <label class="chk"><input type="checkbox" id="ly_g_orchard"> Frutales/viña</label>
-      <label class="chk"><input type="checkbox" id="ly_r_street" checked> Calles</label>
-      <label class="chk"><input type="checkbox" id="ly_r_service" checked> Vías servicio</label>
-      <label class="chk"><input type="checkbox" id="ly_r_major" checked> Carreteras princ.</label>
-      <label class="chk"><input type="checkbox" id="ly_r_minor" checked> Carreteras secund.</label>
-      <label class="chk"><input type="checkbox" id="ly_r_track" checked> Caminos</label>
-      <label class="chk"><input type="checkbox" id="ly_r_path" checked> Senderos</label>
-      <label class="chk" title="Suelo residencial de OSM. Desmarcada, va igualmente en el SVG como capa oculta (plantilla de recorte en Inkscape)"><input type="checkbox" id="ly_urban"> Casco urbano</label>
-      <label class="chk"><input type="checkbox" id="ly_title" checked> Título</label>
-      <label class="chk"><input type="checkbox" id="ly_subtitle" checked> Coordenadas</label>
+  <div id="actions">
+    <p id="dlNote"></p>
+    <div class="row">
+      <button id="dlSvg" class="btn" disabled>Descargar SVG</button>
+      <button id="dlPdf" class="btn" disabled>Descargar PDF</button>
     </div>
-    <label class="chk"><input type="checkbox" id="useOsm" checked> Descargar agua, verde y vías (OSM)</label>
-    <p class="hint">En el SVG cada capa es una capa con nombre de Inkscape, para retocarla luego.</p>
-  </fieldset>
-
-  <fieldset>
-    <legend>Curvas de nivel</legend>
-    <label>Equidistancia (m) <input type="number" id="interval" value="5" min="0.5" step="0.5"></label>
-    <label>Maestra cada N curvas <input type="number" id="majorEvery" value="5" min="0" step="1"></label>
-    <label>Suavizado (m) <input type="number" id="smoothing" value="40" min="0" step="5"></label>
-    <label>Quitar anillos &lt; (mm) <input type="number" id="minLength" value="4" min="0" step="1"></label>
-    <label>Resolución DEM
-      <select id="demZoom">
-        <option value="auto" selected>auto</option>
-        <option>11</option><option>12</option><option>13</option>
-      </select>
-    </label>
-    <p class="hint">Fuente: EU-DEM (~25 m) vía AWS Terrain Tiles. Cambiar zoom DEM requiere «Generar».</p>
-  </fieldset>
-
-  <fieldset>
-    <legend>Estilo</legend>
-    <label>Grosor curvas (mm) <input type="number" id="minorWidth" value="0.12" step="0.05" min="0.05"></label>
-    <label>Grosor maestras (mm) <input type="number" id="majorWidth" value="0.3" step="0.05" min="0.05"></label>
-    <label>Factor grosor ríos <input type="number" id="waterWidth" value="1" step="0.1" min="0.1"></label>
-    <label>Factor grosor vías <input type="number" id="roadWidth" value="1" step="0.1" min="0.1"></label>
-    <label>Opacidad verde <input type="number" id="greenOpacity" value="1" step="0.1" min="0" max="1"></label>
-    <div class="cols">
-      <label>Papel <input type="color" id="paper" value="#ffffff"></label>
-      <label>Fondo <input type="color" id="mapBg" value="#eceae2"></label>
-      <label>Curvas <input type="color" id="contour" value="#ae7c61"></label>
-      <label>Agua <input type="color" id="water" value="#a0c7bd"></label>
-      <label>Verde <input type="color" id="green" value="#b4cdaf"></label>
-      <label>Vías <input type="color" id="road" value="#8c7b68"></label>
-      <label>Casco <input type="color" id="urban" value="#dcd3ce"></label>
-      <label>Texto <input type="color" id="text" value="#0e1111"></label>
-    </div>
-  </fieldset>
-  <p class="hint">Datos © OpenStreetMap contributors (ODbL) · Elevación: EU-DEM (Copernicus) vía Mapzen/AWS.</p>
+  </div>
 </aside>
 
-<div id="mapwrap"><div id="map"></div><div id="frame"></div></div>
-<div id="previewwrap"><div id="preview"></div></div>
+<div id="mapwrap"><div id="map"></div><div id="frame"></div><div class="chip">El recuadro es el área del póster: mueve y haz zoom</div></div>
+<div id="previewwrap"><div id="previewBadge" hidden></div><div id="preview"></div><div id="summary"></div></div>
 
 <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/d3-array@3/dist/d3-array.min.js"></script>
