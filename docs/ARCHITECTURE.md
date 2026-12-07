@@ -512,6 +512,10 @@ desmarcada por defecto, para que el póster básico no cambie. svg2pdf respeta e
   `workflow_dispatch`). Copia a `_site/` solo `index.html`, `core.js`, `app.js`
   y `docs/`, y lo publica con `configure-pages`, `upload-pages-artifact` y
   `deploy-pages`. No hay paso de compilación.
+- **Dos jobs** (`build` y `deploy`, con `needs: build`). Con un solo job,
+  `deploy-pages` llegó a buscar el artefacto 0,4 s después de subirlo y no lo
+  encontró («No artifacts named github-pages»). Separados, el despliegue solo
+  empieza cuando el artefacto ya está registrado.
 - **Rutas:** todas las rutas son relativas y las librerías vienen de CDN, así
   que la app funciona igual en `/geoposter/` que en local.
 
