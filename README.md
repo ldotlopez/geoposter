@@ -61,7 +61,9 @@ The interface is in Spanish; button and field names are quoted as they appear.
 On phones, one panel is shown at a time: switch with the **Ajustes** (settings),
 **Mapa** (map) and **Póster** tabs at the bottom.
 
-1. **Find the place.** Type coordinates in the *Coordenadas* field
+1. **Find the place.** Type its name in the *Título* field and press **Buscar**
+   (search) or Enter, picking from the list if several match; or type coordinates in the
+   *Coordenadas* field
    (`41.58,-5.66` or `41.58°N / 5.66°W`) and press **Ir** (go), or browse the map.
 2. **Frame it.** The red rectangle is exactly what goes on the poster. Pan and
    zoom until you like it. Its aspect follows the chosen poster size (A4 by
@@ -77,7 +79,8 @@ On phones, one panel is shown at a time: switch with the **Ajustes** (settings),
 5. **Set the text.** The *Título* (title) is free text. The *Coordenadas* field
    fills in automatically with the frame's centre whenever you move the map. You
    can type any text into it: typing never moves the map, it only changes what
-   the poster says. Only the **Ir** button centres the map on what's written.
+   the poster says. Only the **Ir** button centres the map on what's written, and
+   it also replaces the title with the name of the town there.
 6. **Download** as **SVG** (to retouch in Inkscape) or **PDF** (to print). If
    something is still loading, or failed, the note under the buttons says so.
 

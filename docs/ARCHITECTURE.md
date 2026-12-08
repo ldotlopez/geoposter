@@ -416,6 +416,13 @@ desmarcada por defecto, para que el póster básico no cambie. svg2pdf respeta e
 
 ## Interfaz y estado de carga
 
+**Búsqueda de lugares:** el campo *Título* sirve de buscador con Nominatim
+(`searchPlaces` en `app.js`, `parsePlaces` en `core.js`). Solo se consulta al
+pulsar «Buscar» o Intro: su política de uso prohíbe autocompletar. El texto del
+título no se modifica; el zoom se ajusta al lugar, entre 11 y 14.
+«Ir» (coordenadas) hace la búsqueda inversa y sí sustituye el título por
+«POBLACIÓN, PAÍS» (`parsePlaceTitle`); mover el mapa no lo cambia.
+
 **Interruptor de grupo:** el de cada cabecera activa o desactiva todas las capas
 del grupo; con solo algunas activas se muestra a medias. No guarda estado propio
 (se deduce de las capas), así que no aparece en el permalink.

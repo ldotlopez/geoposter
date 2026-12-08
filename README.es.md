@@ -61,7 +61,9 @@ Necesita conexión a internet (mapas, datos y librerías).
 En el móvil se ve un panel cada vez: se cambia con las pestañas **Ajustes**,
 **Mapa** y **Póster** de la parte inferior.
 
-1. **Busca el sitio.** Escribe unas coordenadas en el campo *Coordenadas*
+1. **Busca el sitio.** Escribe su nombre en el campo *Título* y pulsa **Buscar**
+   o Intro (si hay varios, elige de la lista); o escribe unas coordenadas en el
+   campo *Coordenadas*
    (`41.58,-5.66` o `41.58°N / 5.66°W`) y pulsa **Ir**, o navega por el mapa.
 2. **Encuadra.** El recuadro rojo es exactamente lo que saldrá en el póster.
    Mueve el mapa y haz zoom hasta que te guste. Su proporción se ajusta al
@@ -77,7 +79,8 @@ En el móvil se ve un panel cada vez: se cambia con las pestañas **Ajustes**,
 5. **Pon el texto.** El *Título* es libre. El campo *Coordenadas* se rellena
    solo con el centro del encuadre cada vez que mueves el mapa. Puedes editarlo
    con cualquier texto: escribir en él no mueve el mapa, solo cambia lo que dice
-   el póster. Solo el botón **Ir** centra el mapa en lo que haya escrito.
+   el póster. Solo el botón **Ir** centra el mapa en lo que haya escrito, y
+   además pone como título el nombre de la población de ese punto.
 6. **Descarga** en **SVG** (para retocar en Inkscape) o en **PDF** (para
    imprimir). Si aún falta algo por cargar, o algo falló, la nota bajo los
    botones lo indica.

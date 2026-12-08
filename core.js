@@ -833,9 +833,31 @@
     return out.join('\n');
   }
 
+  // Nominatim search results → { name, lat, lon, bounds }.
+  function parsePlaces(json) {
+    return json
+      .map((p) => {
+        const [south, north, west, east] = (p.boundingbox || []).map(Number);
+        return Object.freeze({
+          name: String(p.display_name || ''),
+          lat: Number(p.lat),
+          lon: Number(p.lon),
+          bounds: { south, north, west, east },
+        });
+      })
+      .filter((p) => [p.lat, p.lon, ...Object.values(p.bounds)].every(Number.isFinite));
+  }
+
+  // Nominatim reverse result → "TOWN, COUNTRY" in capitals, or null.
+  function parsePlaceTitle(json) {
+    const a = json.address || {};
+    const town = a.city || a.town || a.village || a.municipality || a.hamlet;
+    return town ? [town, a.country].filter(Boolean).join(', ').toLocaleUpperCase('es') : null;
+  }
+
   const api = {
     lonToX, latToY, xToLon, yToLat, metersPerPixel,
-    POSTER_SIZES, posterLayout, frameBox, formatCoords, parseCoords,
+    POSTER_SIZES, posterLayout, frameBox, formatCoords, parseCoords, parsePlaces, parsePlaceTitle,
     chooseZoom, planDem, decodeTerrarium, countNoData, fillFromAncestor, cleanDem,
     gaussianBlur, extractContours,
     simplify, clipPolyline, clipPolygon, assembleRings, seaPolygons,

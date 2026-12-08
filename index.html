@@ -44,6 +44,12 @@
   .btn.primary:hover:not(:disabled) { background: #b4482f; }
   .hint { color: var(--muted); font-size: 12px; margin: 6px 0 0; }
 
+  /* place search results */
+  #places { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: 7px; overflow: hidden; }
+  #places li + li { border-top: 1px solid var(--line); }
+  #places button { display: block; width: 100%; border: 0; background: #fff; padding: 8px 9px; text-align: left; cursor: pointer; }
+  #places button:hover { background: #faf8f5; }
+
   /* progress */
   #progress { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 6px; }
   #progress li { display: grid; grid-template-columns: 18px 82px 1fr; align-items: center; gap: 6px; font-size: 12px; }
@@ -58,9 +64,9 @@
   @keyframes spin { to { transform: rotate(360deg); } }
   .banner { border-radius: 7px; padding: 8px 10px; font-size: 12px; margin-top: 10px; }
   .banner.warn { background: #fdf3dc; border: 1px solid #efd59b; color: #7a5a12; }
-  #status:empty { display: none; }
-  #status.err { background: #fbe9e7; border: 1px solid #f0c2bb; color: var(--err); }
-  #status.info { background: #eef3f7; border: 1px solid #d3dee8; color: #3d5466; }
+  #status:empty, #searchStatus:empty { display: none; }
+  #status.err, #searchStatus.err { background: #fbe9e7; border: 1px solid #f0c2bb; color: var(--err); }
+  #status.info, #searchStatus.info { background: #eef3f7; border: 1px solid #d3dee8; color: #3d5466; }
 
   /* layers */
   .group { border-top: 1px solid var(--line); padding: 8px 0 4px; }
@@ -188,8 +194,13 @@
         <label class="field"><span>Ancho (mm)</span><input type="number" id="customW" value="210"></label>
         <label class="field"><span>Alto (mm)</span><input type="number" id="customH" value="297"></label>
       </div>
-      <label class="field"><span>Título</span><input type="text" id="title" value="MOLACILLOS, ESPAÑA"></label>
-      <div class="field" title="Se actualiza al mover el mapa. Editarlo solo cambia el texto del póster; «Ir» centra el mapa en estas coordenadas.">
+      <div class="field" title="Es el texto del póster. «Buscar» (o Intro) centra el mapa en ese lugar.">
+        <span>Título</span>
+        <div class="row"><input type="text" id="title" value="MOLACILLOS, ESPAÑA" enterkeyhint="search"><button id="search" type="button" class="btn">Buscar</button></div>
+        <ul id="places" hidden></ul>
+        <div id="searchStatus" class="banner"></div>
+      </div>
+      <div class="field" title="Se actualiza al mover el mapa. Editarlo solo cambia el texto del póster; «Ir» centra el mapa en estas coordenadas y pone como título el nombre de la población.">
         <span>Coordenadas</span>
         <div class="row"><input type="text" id="subtitle" value="41.58234°N / 5.66414°W"><button id="goto" type="button" class="btn">Ir</button></div>
       </div>

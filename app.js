@@ -8,6 +8,7 @@
 
   const DEM_URL = (t) =>
     `https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${t.z}/${t.x}/${t.y}.png`;
+  const NOMINATIM = 'https://nominatim.openstreetmap.org';
   const OFM_TILEJSON = 'https://tiles.openfreemap.org/planet';
   const MVT_LIBS = [
     'https://cdn.jsdelivr.net/npm/@mapbox/vector-tile@2/+esm',
@@ -159,6 +160,17 @@
     });
     return { model: C.parseMvt(decoded), z };
   }
+
+  // ---------- adapters: place search (Nominatim) ----------
+  // Its usage policy forbids search-as-you-type: only call on explicit request.
+  async function nominatim(path, params) {
+    const q = new URLSearchParams({ ...params, format: 'jsonv2', 'accept-language': 'es' });
+    const r = await fetch(`${NOMINATIM}/${path}?${q}`, { signal: AbortSignal.timeout(15000) });
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    return r.json();
+  }
+  const searchPlaces = async (query) => C.parsePlaces(await nominatim('search', { q: query, limit: 5 }));
+  const placeTitle = async ([lat, lon]) => C.parsePlaceTitle(await nominatim('reverse', { lat, lon, zoom: 14 }));
 
   // ---------- adapters: OSM via Overpass ----------
   // Overpass is often saturated: every request has a timeout, and when all
@@ -476,10 +488,11 @@
   const cache = { frame: null, layoutKey: null, dem: null, raw: null, osm: null, contours: null, contourKey: null };
   let svgString = null;
 
-  const status = (msg, cls = 'info') => {
-    $('status').textContent = msg;
-    $('status').className = msg ? 'banner ' + cls : 'banner';
+  const status = (msg, cls = 'info', id = 'status') => {
+    $(id).textContent = msg;
+    $(id).className = msg ? 'banner ' + cls : 'banner';
   };
+  const searchStatus = (msg, cls) => status(msg, cls, 'searchStatus');
 
   const emptyOsm = () => ({
     water: { areas: [], lines: [], coast: [] },
@@ -733,7 +746,75 @@
     if ($('status').textContent.startsWith('«Ir»')) status('');
     map.setView(ll, map.getZoom()); // the frame is centred on the map
     showView('map');
+    nameTitle(ll);
   };
+  // Same rule for the title: typing only changes the text; searching moves the map.
+  function goToPlace(p) {
+    $('places').hidden = true;
+    const b = p.bounds;
+    const fit = map.getBoundsZoom([[b.south, b.west], [b.north, b.east]]);
+    map.setView([p.lat, p.lon], Math.min(14, Math.max(11, fit)));
+    showView('map');
+  }
+  function listPlaces(places) {
+    $('places').replaceChildren(
+      ...places.map((p) => {
+        const li = document.createElement('li');
+        const button = li.appendChild(document.createElement('button'));
+        button.type = 'button';
+        button.textContent = p.name;
+        button.onclick = () => goToPlace(p);
+        return li;
+      })
+    );
+    $('places').hidden = !places.length;
+  }
+  let searchJob = 0; // drops the answer if the title changed meanwhile
+  async function search() {
+    const query = $('title').value.trim();
+    if (!query || $('search').disabled) return;
+    const mine = ++searchJob;
+    $('search').disabled = true;
+    listPlaces([]);
+    searchStatus('Buscando…');
+    try {
+      const places = await searchPlaces(query);
+      if (mine !== searchJob) return;
+      searchStatus(places.length ? '' : `No se encontró «${query}».`, 'err');
+      if (places.length === 1) goToPlace(places[0]);
+      else listPlaces(places);
+    } catch (e) {
+      if (mine !== searchJob) return;
+      console.error(e);
+      searchStatus('Error al buscar: ' + e.message, 'err');
+    } finally {
+      $('search').disabled = false;
+    }
+  }
+  // «Ir» also names the poster after the town at those coordinates.
+  async function nameTitle(ll) {
+    const mine = ++searchJob;
+    listPlaces([]);
+    searchStatus('');
+    try {
+      const title = await placeTitle(ll);
+      if (mine !== searchJob) return;
+      if (!title) return searchStatus('No hay ninguna población ahí: el título no cambia.');
+      $('title').value = title;
+      rerender(); // also saves state
+    } catch (e) {
+      if (mine !== searchJob) return;
+      console.error(e);
+      searchStatus('No se pudo obtener el nombre: ' + e.message, 'err');
+    }
+  }
+  $('search').onclick = search;
+  $('title').addEventListener('keydown', (e) => e.key === 'Enter' && search());
+  $('title').addEventListener('input', () => {
+    searchJob++;
+    listPlaces([]);
+    searchStatus('');
+  });
   for (const f of FIELDS) $(f).addEventListener('change', rerender);
   // Changing the data source invalidates the downloaded data.
   $('source').addEventListener('change', () => {
