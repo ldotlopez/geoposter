@@ -58,6 +58,8 @@ An internet connection is required (maps, data and libraries).
 ### Making a poster
 
 The interface is in Spanish; button and field names are quoted as they appear.
+On phones, one panel is shown at a time: switch with the **Ajustes** (settings),
+**Mapa** (map) and **Póster** tabs at the bottom.
 
 1. **Find the place.** Type coordinates in the *Coordenadas* field
    (`41.58,-5.66` or `41.58°N / 5.66°W`) and press **Ir** (go), or browse the map.

@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>GeoPoster · pósters de curvas de nivel</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/jost@5/400.css">
@@ -15,12 +15,13 @@
   }
   * { box-sizing: border-box; }
   [hidden] { display: none !important; }
-  body { margin: 0; height: 100vh; display: grid; grid-template-columns: 360px 1fr minmax(320px, 0.9fr);
+  body { margin: 0; height: 100vh; height: 100dvh; overflow: hidden; display: grid;
+         grid-template-columns: 360px 1fr minmax(320px, 0.9fr); grid-template-rows: minmax(0, 1fr) auto;
          font: 13px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--ink); background: var(--bg); }
   button, input, select { font: inherit; color: inherit; }
 
   /* ---------- sidebar ---------- */
-  #side { display: flex; flex-direction: column; min-height: 0; background: var(--bg); border-right: 1px solid var(--line); }
+  #side { grid-area: 1 / 1; display: flex; flex-direction: column; min-height: 0; background: var(--bg); border-right: 1px solid var(--line); }
   #side header { padding: 16px 18px 10px; }
   #side h1 { margin: 0; font: 500 22px/1 Jost, system-ui, sans-serif; letter-spacing: .02em; }
   #side h1 small { font: 400 12px system-ui, sans-serif; color: var(--muted); letter-spacing: 0; margin-left: 6px; }
@@ -99,7 +100,7 @@
   .grid2 .field { margin: 0; }
 
   /* action bar */
-  #actions { padding: 10px 12px 12px; border-top: 1px solid var(--line); background: var(--card); }
+  #actions { grid-area: 2 / 1; border-right: 1px solid var(--line); padding: 10px 12px 12px; border-top: 1px solid var(--line); background: var(--card); }
   #actions .row .btn { flex: 1; padding: 9px; font-weight: 600; }
   #actions .btn.warn { border-color: #efd59b; background: #fdf3dc; }
   #dlNote { font-size: 11.5px; color: var(--muted); margin: 0 0 8px; font-style: italic; }
@@ -109,7 +110,7 @@
   footer a { color: inherit; }
 
   /* ---------- map ---------- */
-  #mapwrap { position: relative; overflow: hidden; }
+  #mapwrap { grid-area: 1 / 2 / 3; position: relative; overflow: hidden; }
   #map { position: absolute; inset: 0; }
   #frame { position: absolute; z-index: 500; pointer-events: none; border: 2px solid var(--accent); border-radius: 2px;
            box-shadow: 0 0 0 9999px rgba(35, 33, 30, .32); }
@@ -118,7 +119,7 @@
           padding: 6px 12px; border-radius: 20px; font-size: 12px; pointer-events: none; white-space: nowrap; }
 
   /* ---------- preview ---------- */
-  #previewwrap { position: relative; overflow: auto; display: flex; flex-direction: column; align-items: center; padding: 28px 24px; }
+  #previewwrap { grid-area: 1 / 3 / 3; min-height: 0; position: relative; overflow: auto; display: flex; flex-direction: column; align-items: center; padding: 28px 24px; }
   #preview { width: 100%; max-width: 620px; position: relative; }
   #preview svg { width: 100%; height: auto; display: block; background: #fff; box-shadow: 0 10px 30px #0002, 0 2px 6px #0001; border-radius: 2px; }
   #preview:empty { aspect-ratio: 210 / 297; border: 2px dashed #d6d0c5; border-radius: 6px; display: grid; place-items: center; }
@@ -131,9 +132,37 @@
   #previewBadge.error { background: var(--err); color: #fff; }
   #previewBadge.stale { background: #fdf3dc; color: #7a5a12; border: 1px solid #efd59b; }
   #summary { font-size: 12px; color: var(--muted); margin-top: 12px; text-align: center; }
+
+  /* ---------- narrow screens: one pane at a time ---------- */
+  #tabs, #mapGenerate { display: none; }
+  @media (max-width: 900px) {
+    body { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto auto; }
+    /* Hidden panes use visibility, not display: the map must keep its size. The
+       map spans the actions row too, so its size is the same in every tab. */
+    #side, #mapwrap { grid-area: 1 / 1 / 3; }
+    #previewwrap { grid-area: 1 / 1; padding: 20px 16px 16px; }
+    #actions { grid-area: 2 / 1; border-right: 0; }
+    #side, #mapwrap, #previewwrap, #actions { visibility: hidden; }
+    body[data-view=side] #side, body[data-view=map] #mapwrap,
+    body[data-view=preview] #previewwrap, body[data-view=preview] #actions { visibility: visible; }
+    #side { border-right: 0; }
+    #tabs { grid-area: 3 / 1; display: flex; background: var(--card); border-top: 1px solid var(--line);
+            padding-bottom: env(safe-area-inset-bottom); }
+    #tabs button { flex: 1; border: 0; border-top: 3px solid transparent; background: none; padding: 12px 4px 14px;
+                   font-weight: 600; color: var(--muted); cursor: pointer; }
+    body[data-view=side] #tabs [data-view=side], body[data-view=map] #tabs [data-view=map],
+    body[data-view=preview] #tabs [data-view=preview] { color: var(--accent); border-top-color: var(--accent); }
+    #mapGenerate { display: block; position: absolute; z-index: 600; left: 50%; transform: translateX(-50%); bottom: 24px;
+                   width: auto; padding: 11px 32px; box-shadow: 0 4px 14px #0004; }
+    .chip { top: 12px; bottom: auto; width: max-content; max-width: calc(100% - 128px); white-space: normal; text-align: center; }
+    /* 16px stops iOS from zooming into focused fields */
+    input[type=text], input[type=number], select { font-size: 16px; }
+    .tg { padding: 8px 0; }
+    input[type=color] { width: 30px; height: 30px; }
+  }
 </style>
 </head>
-<body>
+<body data-view="map">
 <aside id="side">
   <header><h1>GeoPoster<small>curvas de nivel</small></h1></header>
   <div id="scroll">
@@ -266,17 +295,23 @@
     </footer>
   </div>
 
-  <div id="actions">
-    <p id="dlNote"></p>
-    <div class="row">
-      <button id="dlSvg" class="btn" disabled>Descargar SVG</button>
-      <button id="dlPdf" class="btn" disabled>Descargar PDF</button>
-    </div>
-  </div>
 </aside>
 
-<div id="mapwrap"><div id="map"></div><div id="frame"></div><div class="chip">El recuadro es el área del póster: mueve y haz zoom</div></div>
+<div id="actions">
+  <p id="dlNote"></p>
+  <div class="row">
+    <button id="dlSvg" class="btn" disabled>Descargar SVG</button>
+    <button id="dlPdf" class="btn" disabled>Descargar PDF</button>
+  </div>
+</div>
+
+<div id="mapwrap"><div id="map"></div><div id="frame"></div><div class="chip">El recuadro es el área del póster: mueve y haz zoom</div><button id="mapGenerate" type="button" class="btn primary">Generar</button></div>
 <div id="previewwrap"><div id="previewBadge" hidden></div><div id="preview"></div><div id="summary"></div></div>
+<nav id="tabs">
+  <button type="button" data-view="side">Ajustes</button>
+  <button type="button" data-view="map">Mapa</button>
+  <button type="button" data-view="preview">Póster</button>
+</nav>
 
 <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/d3-array@3/dist/d3-array.min.js"></script>

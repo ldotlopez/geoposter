@@ -379,6 +379,10 @@
     return { lat: c.lat, lon: c.lng, span: C.lonToX(rr.lng) - C.lonToX(l.lng) };
   }
 
+  // ---------- panes (narrow screens show one at a time; see index.html) ----------
+  const showView = (view) => (document.body.dataset.view = view);
+  for (const b of document.querySelectorAll('#tabs button')) b.onclick = () => showView(b.dataset.view);
+
   // ---------- load progress ----------
   // Every data source has a state: off | loading | ok | error. While anything
   // is loading, its layers are locked and downloads are disabled; failures mark
@@ -422,6 +426,12 @@
     } else if (svgString && stale) {
       badge.className = 'stale';
       badge.textContent = 'La vista previa es del encuadre anterior';
+    } else if (!svgString && busy()) {
+      badge.className = 'loading';
+      badge.textContent = `Cargando ${pendingNames().join(', ')}`;
+    } else if (!svgString && missing().length) {
+      badge.className = 'error';
+      badge.textContent = `No se pudo cargar: ${missing().join(', ').toLowerCase()}`;
     } else {
       badge.className = '';
       badge.textContent = '';
@@ -473,10 +483,13 @@
     status('');
     if (plan.tiles.length > 400) {
       status(`Área demasiado grande para la resolución ${z} (${plan.tiles.length} teselas): baja la resolución del relieve.`, 'err');
+      showView('side'); // where the message is
       return;
     }
+    showView('preview');
     $('retryOsm').hidden = true;
     svgString = null;
+    $('preview').innerHTML = $('summary').textContent = '';
     cache.osm = null;
     const src = val('source');
     for (const k of OSM_PARTS) setProgress(k, src === 'none' ? 'off' : 'loading', src === 'none' ? 'desactivado' : 'en espera…');
@@ -683,7 +696,7 @@
   };
 
   // ---------- events ----------
-  $('generate').onclick = generate;
+  $('generate').onclick = $('mapGenerate').onclick = generate;
   $('retryOsm').onclick = () => {
     if (!cache.frame) return;
     const box = C.frameBox(cache.frame, C.posterLayout(...posterSize()));
@@ -700,6 +713,7 @@
     }
     if ($('status').textContent.startsWith('«Ir»')) status('');
     map.setView(ll, map.getZoom()); // the frame is centred on the map
+    showView('map');
   };
   for (const f of FIELDS) $(f).addEventListener('change', rerender);
   // Changing the data source invalidates the downloaded data.

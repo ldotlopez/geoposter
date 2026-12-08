@@ -58,6 +58,9 @@ Necesita conexión a internet (mapas, datos y librerías).
 
 ### Crear un póster
 
+En el móvil se ve un panel cada vez: se cambia con las pestañas **Ajustes**,
+**Mapa** y **Póster** de la parte inferior.
+
 1. **Busca el sitio.** Escribe unas coordenadas en el campo *Coordenadas*
    (`41.58,-5.66` o `41.58°N / 5.66°W`) y pulsa **Ir**, o navega por el mapa.
 2. **Encuadra.** El recuadro rojo es exactamente lo que saldrá en el póster.

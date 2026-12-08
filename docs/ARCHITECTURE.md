@@ -416,6 +416,13 @@ desmarcada por defecto, para que el póster básico no cambie. svg2pdf respeta e
 
 ## Interfaz y estado de carga
 
+**Pantallas estrechas** (≤ 900 px): en lugar de las tres columnas se muestra un
+panel cada vez, elegido con las pestañas *Ajustes · Mapa · Póster*
+(`body[data-view]`). Los paneles ocultos usan `visibility`, no `display`, para
+que Leaflet conserve su tamaño y el encuadre no cambie al cambiar de pestaña.
+El mapa tiene su propio botón «Generar», que lleva a la vista del póster, donde
+están las descargas.
+
 - **Distribución:** barra lateral (Póster, Datos, Capas, Ajustes avanzados
   plegables y barra de descarga fija), mapa con el recuadro y vista previa.
   Las capas van agrupadas (Fondo, Relieve, Agua, Vegetación, Vías y Texto),
