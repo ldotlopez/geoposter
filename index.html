@@ -88,6 +88,9 @@
   .tg input:checked { background: var(--accent); }
   .tg input:checked::after { transform: translateX(12px); }
   .tg input:disabled { cursor: progress; }
+  /* group switch with only some layers on */
+  .tg input:indeterminate { background: #dc9f90; }
+  .tg input:indeterminate::after { transform: translateX(6px); }
   /* loading: neither on nor off */
   .tg.loading input { background: #e6e1d8; }
   .tg.loading input::after { transform: translateX(6px); background: #f7f5f1; box-shadow: none; }
@@ -219,14 +222,14 @@
         <div class="ghead">Fondo<span class="sw"><input type="color" id="paper" value="#ffffff" title="Papel (marco)"><input type="color" id="mapBg" value="#eceae2" title="Fondo del mapa"></span></div>
       </div>
       <div class="group" data-src="dem">
-        <div class="ghead">Relieve<span class="sw"><input type="color" id="contour" value="#ae7c61" title="Color de las curvas"></span></div>
+        <div class="ghead"><label class="tg all" title="Activar o desactivar todo el grupo"><input type="checkbox"><span>Relieve</span></label><span class="sw"><input type="color" id="contour" value="#ae7c61" title="Color de las curvas"></span></div>
         <div class="tgs">
           <label class="tg" data-layer="minor"><input type="checkbox" id="ly_minor" checked><span>Curvas</span><em></em></label>
           <label class="tg" data-layer="major"><input type="checkbox" id="ly_major" checked><span>Maestras</span><em></em></label>
         </div>
       </div>
       <div class="group" data-src="water">
-        <div class="ghead">Agua<span class="sw"><input type="color" id="water" value="#a0c7bd" title="Color del agua"></span></div>
+        <div class="ghead"><label class="tg all" title="Activar o desactivar todo el grupo"><input type="checkbox"><span>Agua</span></label><span class="sw"><input type="color" id="water" value="#a0c7bd" title="Color del agua"></span></div>
         <div class="tgs">
           <label class="tg" data-layer="sea"><input type="checkbox" id="ly_sea" checked><span>Mar</span><em></em></label>
           <label class="tg" data-layer="waterAreas"><input type="checkbox" id="ly_waterAreas" checked><span>Embalses y lagos</span><em></em></label>
@@ -238,7 +241,7 @@
         </div>
       </div>
       <div class="group" data-src="green">
-        <div class="ghead">Vegetación<span class="sw"><input type="color" id="green" value="#b4cdaf" title="Color de la vegetación"></span></div>
+        <div class="ghead"><label class="tg all" title="Activar o desactivar todo el grupo"><input type="checkbox"><span>Vegetación</span></label><span class="sw"><input type="color" id="green" value="#b4cdaf" title="Color de la vegetación"></span></div>
         <div class="tgs">
           <label class="tg" data-layer="g_forest"><input type="checkbox" id="ly_g_forest" checked><span>Bosque</span><em></em></label>
           <label class="tg" data-layer="g_park"><input type="checkbox" id="ly_g_park" checked><span>Parques</span><em></em></label>
@@ -248,7 +251,7 @@
         </div>
       </div>
       <div class="group" data-src="roads">
-        <div class="ghead">Vías<span class="sw"><input type="color" id="road" value="#8c7b68" title="Color de las vías"><input type="color" id="urban" value="#dcd3ce" title="Color del casco urbano"></span></div>
+        <div class="ghead"><label class="tg all" title="Activar o desactivar todo el grupo"><input type="checkbox"><span>Vías</span></label><span class="sw"><input type="color" id="road" value="#8c7b68" title="Color de las vías"><input type="color" id="urban" value="#dcd3ce" title="Color del casco urbano"></span></div>
         <div class="tgs">
           <label class="tg" data-layer="r_major"><input type="checkbox" id="ly_r_major" checked><span>Carreteras princ.</span><em></em></label>
           <label class="tg" data-layer="r_minor"><input type="checkbox" id="ly_r_minor" checked><span>Carreteras sec.</span><em></em></label>
@@ -260,7 +263,7 @@
         </div>
       </div>
       <div class="group">
-        <div class="ghead">Texto<span class="sw"><input type="color" id="text" value="#0e1111" title="Color del texto"></span></div>
+        <div class="ghead"><label class="tg all" title="Activar o desactivar todo el grupo"><input type="checkbox"><span>Texto</span></label><span class="sw"><input type="color" id="text" value="#0e1111" title="Color del texto"></span></div>
         <div class="tgs">
           <label class="tg"><input type="checkbox" id="ly_title" checked><span>Título</span></label>
           <label class="tg"><input type="checkbox" id="ly_subtitle" checked><span>Coordenadas</span></label>

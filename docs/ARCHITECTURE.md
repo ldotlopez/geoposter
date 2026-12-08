@@ -416,6 +416,10 @@ desmarcada por defecto, para que el póster básico no cambie. svg2pdf respeta e
 
 ## Interfaz y estado de carga
 
+**Interruptor de grupo:** el de cada cabecera activa o desactiva todas las capas
+del grupo; con solo algunas activas se muestra a medias. No guarda estado propio
+(se deduce de las capas), así que no aparece en el permalink.
+
 **Pantallas estrechas** (≤ 900 px): en lugar de las tres columnas se muestra un
 panel cada vez, elegido con las pestañas *Ajustes · Mapa · Póster*
 (`body[data-view]`). Los paneles ocultos usan `visibility`, no `display`, para

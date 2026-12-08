@@ -70,7 +70,8 @@ On phones, one panel is shown at a time: switch with the **Ajustes** (settings),
    (relief, water, vegetation, roads): in progress (with what it's doing), done
    with a summary, or failed. Contours appear right away; the rest is added as
    it arrives.
-4. **Adjust.** Toggle layers and change colours (the circles next to each group),
+4. **Adjust.** Toggle layers one by one, or a whole group with the switch next
+   to its name, and change colours (the circles next to each group),
    contour interval or widths (*Ajustes avanzados*, advanced settings). The
    preview updates without downloading anything again.
 5. **Set the text.** The *Título* (title) is free text. The *Coordenadas* field

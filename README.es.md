@@ -70,7 +70,8 @@ En el móvil se ve un panel cada vez: se cambia con las pestañas **Ajustes**,
    (relieve, agua, vegetación y vías): en curso (con el detalle de lo que está
    haciendo), lista con un resumen, o con error. Las curvas aparecen enseguida y
    el resto se añade al llegar.
-4. **Ajusta.** Activa o desactiva capas y cambia colores (los círculos de cada
+4. **Ajusta.** Activa o desactiva capas, una a una o el grupo entero con el
+   interruptor junto a su nombre, y cambia colores (los círculos de cada
    grupo), equidistancia o grosores (*Ajustes avanzados*). La vista previa se
    actualiza sin volver a descargar nada.
 5. **Pon el texto.** El *Título* es libre. El campo *Coordenadas* se rellena

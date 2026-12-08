@@ -404,7 +404,26 @@
   const missing = () => Object.keys(SOURCES).filter((k) => progress[k].state === 'error').map((k) => SOURCES[k]);
   const pendingNames = () => Object.keys(SOURCES).filter((k) => progress[k].state === 'loading').map((k) => SOURCES[k].toLowerCase());
 
+  // Each group has a switch for all its layers: on, off, or mixed.
+  const groupInputs = (g) => [...g.querySelectorAll('.tgs input')];
+  const groupSwitches = document.querySelectorAll('.tg.all input');
+  for (const all of groupSwitches) {
+    all.onchange = () => {
+      for (const el of groupInputs(all.closest('.group'))) el.checked = all.checked;
+      rerender();
+    };
+  }
+  function syncGroupSwitches() {
+    for (const all of groupSwitches) {
+      const inputs = groupInputs(all.closest('.group'));
+      const on = inputs.filter((el) => el.checked).length;
+      all.checked = on === inputs.length;
+      all.indeterminate = on > 0 && on < inputs.length;
+    }
+  }
+
   function refreshUi() {
+    syncGroupSwitches();
     // Lock the layer switches whose data is still loading.
     for (const g of document.querySelectorAll('.group[data-src]')) {
       const st = progress[g.dataset.src].state;
@@ -772,6 +791,7 @@
 
   layoutFrame();
   if (initialFrame) showFrame(initialFrame);
+  refreshUi();
   setTimeout(() => {
     restoring = false; // after the moveend fired by the initial view
     saveState();
