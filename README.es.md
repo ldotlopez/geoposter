@@ -56,6 +56,9 @@ python3 -m http.server 8000
 
 Necesita conexión a internet (mapas, datos y librerías).
 
+Los ficheros fuente funcionan tal cual. `npm ci && npm run build` genera en
+`dist/` la copia minificada que se publica en GitHub Pages.
+
 ### Crear un póster
 
 En el móvil se ve un panel cada vez: se cambia con las pestañas **Ajustes**,

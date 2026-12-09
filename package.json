@@ -1,0 +1,15 @@
+{
+  "name": "geoposter",
+  "private": true,
+  "description": "Printable contour-line posters, built in the browser",
+  "scripts": {
+    "build": "node scripts/build.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "html-minifier-terser": "^7.2.0"
+  }
+}
