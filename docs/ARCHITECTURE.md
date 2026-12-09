@@ -530,18 +530,24 @@ están las descargas.
 
 - **Repositorio:** [ldotlopez/geoposter](https://github.com/ldotlopez/geoposter).
 - **Web:** <https://ldotlopez.github.io/geoposter/>, en GitHub Pages.
-- **Método:** el workflow `.github/workflows/pages.yml`, con la fuente de Pages
-  configurada como «GitHub Actions». Es el método recomendado hoy en lugar de
+- **Método:** el workflow `.github/workflows/ci.yml` (los mismos jobs de
+  comprobación y los de Pages), con la fuente de Pages configurada como
+  «GitHub Actions». Es el método recomendado hoy en lugar de
   una rama `gh-pages`: no ensucia el historial con ficheros generados y el
   despliegue queda registrado en el entorno `github-pages`.
-- **Funcionamiento:** se ejecuta en cada *push* a `main` (y a mano con
-  `workflow_dispatch`). Instala las dependencias de desarrollo (`npm ci`),
-  ejecuta `npm run build` y publica `dist/` con `configure-pages`,
-  `upload-pages-artifact` y `deploy-pages`.
-- **En las *pull requests*** se ejecuta solo el job `build` (el `deploy` lleva
-  `if: github.event_name != 'pull_request'`), para que un fallo de la
-  construcción o una actualización de Renovate de las acciones de Pages o de
-  Node se detecte antes de llegar a `main`.
+- **Funcionamiento:** el job `build` se ejecuta en cada *pull request*, en cada
+  *push* a `main` y a mano (`workflow_dispatch`). Instala las dependencias de
+  desarrollo (`npm ci`), ejecuta `npm run build` y publica `dist/` con
+  `configure-pages`, `upload-pages-artifact` y `deploy-pages`.
+- **Publicación solo tras la CI:** el job `deploy` espera a `Test`, `Lint`,
+  `Smoke` y `build` (`needs: [test, lint, smoke, build]`) y solo se ejecuta en
+  un *push* a `main` o con `workflow_dispatch` (`if: github.event_name !=
+  'pull_request'`). Antes había dos workflows independientes (CI y Pages) y el
+  despliegue podía terminar antes que la CI, o publicarse con la CI en rojo.
+- **En las *pull requests*** se ejecutan las comprobaciones y el job `build`,
+  pero no `deploy`, para que un fallo de la construcción o una actualización de
+  Renovate de las acciones de Pages o de Node se detecte antes de llegar a
+  `main`.
 - **Construcción** (`scripts/build.mjs`; las librerías de ejecución son
   `dependencies`, el resto `devDependencies`):
   - **esbuild** empaqueta `app.js` (con `core.js` y las librerías) en formato
@@ -558,7 +564,8 @@ están las descargas.
     JS en línea.
   - `docs/` se copia tal cual.
   - `dist/` y `node_modules/` no se versionan.
-- **Dos jobs** (`build` y `deploy`, con `needs: build`). Con un solo job,
+- **Dos jobs** (`build` y `deploy`, que depende de `build` y de las
+  comprobaciones). Con un solo job,
   `deploy-pages` llegó a buscar el artefacto 0,4 s después de subirlo y no lo
   encontró («No artifacts named github-pages»). Separados, el despliegue solo
   empieza cuando el artefacto ya está registrado.
@@ -570,9 +577,11 @@ están las descargas.
 ### Integración continua
 
 `.github/workflows/ci.yml` se ejecuta en cada *pull request* y en cada *push* a
-`main`. Renovate fusiona automáticamente las actualizaciones *patch* y *minor*
-cuando las comprobaciones de la rama pasan; para que GitHub lo garantice, `Test`,
-`Lint`, `Smoke` y `build` deben ser comprobaciones obligatorias en la protección de `main`:
+`main` (y a mano con `workflow_dispatch`); además construye y publica el sitio
+(ver [Despliegue](#despliegue)). Renovate fusiona automáticamente las
+actualizaciones *patch* y *minor* cuando las comprobaciones de la rama pasan;
+para que GitHub lo garantice, `Test`, `Lint`, `Smoke` y `build` deben ser
+comprobaciones obligatorias en la protección de `main`:
 
 - **`Test`:** `npm ci` y `npm test`, es decir, `node --test test/`. Las pruebas
   de `test/core.test.mjs` cargan `core.js` como módulo y cubren las funciones
@@ -596,8 +605,10 @@ cuando las comprobaciones de la rama pasan; para que GitHub lo garantice, `Test`
   `<svg` y `%PDF`). Cubre lo que las pruebas unitarias no ven, para que el
   *automerge* de Renovate sea seguro con las librerías de ejecución. Si falla,
   el job sube el informe de Playwright como artefacto.
-- **`build` de Pages** (ver [Despliegue](#despliegue)): ejecuta
-  `npm run build` y sube `dist/` sin publicarlo.
+- **`build`** (ver [Despliegue](#despliegue)): ejecuta `npm run build` y sube
+  `dist/` como artefacto de Pages sin publicarlo.
+- **`deploy`:** publica el artefacto solo cuando `Test`, `Lint`, `Smoke` y
+  `build` han pasado, y solo fuera de las *pull requests*.
 
 `app.js` (DOM, red, Leaflet) solo se cubre con la prueba de humo, no con pruebas unitarias.
 
