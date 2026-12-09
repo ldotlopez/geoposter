@@ -28,8 +28,9 @@ y city-roads no resuelve ni las curvas ni el formato de póster.
 ## Visión general
 
 Es una aplicación **100 % cliente**: tres ficheros servidos de forma estática y
-librerías desde CDN. No hay backend, ni paso de compilación, ni dependencias
-locales.
+librerías desde CDN. No hay backend. Los ficheros fuente funcionan tal cual, sin
+compilar; el único paso de construcción (`npm run build`) es la minificación
+para publicar (ver [Despliegue](#despliegue)).
 
 ```
 index.html   maqueta, controles y estilos; carga las librerías y los dos scripts
@@ -38,6 +39,7 @@ core.js      lógica pura (sin DOM ni red): proyección, DEM, curvas, recortes,
 app.js       interfaz y adaptadores: Leaflet, descarga de teselas DEM, Overpass,
              fuentes, caché, permalink, exportación SVG/PDF
 docs/        esta documentación y la imagen de ejemplo
+scripts/build.mjs   minifica el sitio en dist/ (solo para publicar)
 ```
 
 **Librerías** (CDN jsDelivr, versiones fijadas en `index.html`):
@@ -527,9 +529,19 @@ están las descargas.
   una rama `gh-pages`: no ensucia el historial con ficheros generados y el
   despliegue queda registrado en el entorno `github-pages`.
 - **Funcionamiento:** se ejecuta en cada *push* a `main` (y a mano con
-  `workflow_dispatch`). Copia a `_site/` solo `index.html`, `core.js`, `app.js`
-  y `docs/`, y lo publica con `configure-pages`, `upload-pages-artifact` y
-  `deploy-pages`. No hay paso de compilación.
+  `workflow_dispatch`). Instala las dependencias de desarrollo (`npm ci`),
+  ejecuta `npm run build` y publica `dist/` con `configure-pages`,
+  `upload-pages-artifact` y `deploy-pages`.
+- **Construcción** (`scripts/build.mjs`, dependencias solo de desarrollo):
+  - `core.js` y `app.js` se minifican con **esbuild**, con *source maps*. Se
+    tratan como scripts clásicos (sin empaquetar ni formato de módulo), así que
+    los nombres globales como `PosterCore` se conservan.
+  - `index.html` se minifica con **html-minifier-terser**, incluidos su CSS y
+    JS en línea.
+  - `docs/` se copia tal cual.
+  - `dist/` y `node_modules/` no se versionan. El `package.json` no declara
+    `"type": "module"` para que `require('./core.js')` siga funcionando en
+    Node.
 - **Dos jobs** (`build` y `deploy`, con `needs: build`). Con un solo job,
   `deploy-pages` llegó a buscar el artefacto 0,4 s después de subirlo y no lo
   encontró («No artifacts named github-pages»). Separados, el despliegue solo

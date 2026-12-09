@@ -55,6 +55,9 @@ python3 -m http.server 8000
 
 An internet connection is required (maps, data and libraries).
 
+The source files run as they are. `npm ci && npm run build` produces the
+minified copy in `dist/` that is deployed to GitHub Pages.
+
 ### Making a poster
 
 The interface is in Spanish; button and field names are quoted as they appear.
