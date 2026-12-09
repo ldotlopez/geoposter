@@ -137,19 +137,19 @@ solo. Si abres la página sin `#…`, se recupera tu última sesión.
 | Agua | **Ríos** | Ríos (líneas) | ✔ | La línea de agua más gruesa |
 | Agua | **Canales** | Canales | ✔ | |
 | Agua | **Arroyos** | Arroyos y regatos | ✔ | Muchos son intermitentes |
-| Agua | **Acequias** | Acequias | | Muy numerosas en zonas de regadío |
+| Agua | **Acequias** | Acequias | ✔ | Muy numerosas en zonas de regadío |
 | Agua | **Desagües** | Desagües y drenajes | | Muy numerosos en zonas de regadío |
 | Vegetación | **Bosque** | Bosques y arboledas | ✔ | |
 | Vegetación | **Parques** | Parques, jardines y zonas recreativas | ✔ | |
-| Vegetación | **Prados** | Prados, praderas y césped | | |
-| Vegetación | **Matorral** | Matorral y brezal | | |
-| Vegetación | **Frutales y viña** | Frutales y viñedos | | |
-| Vías | **Carreteras princ.** | Autopistas, autovías y carreteras principales | ✔ | La línea más gruesa |
-| Vías | **Carreteras sec.** | Carreteras secundarias y terciarias (y locales con Overpass) | ✔ | Incluye travesías de pueblos |
-| Vías | **Calles** | Calles residenciales, de coexistencia y peatonales (y locales con OpenFreeMap) | ✔ | La trama del pueblo |
-| Vías | **Servicio** | Accesos, aparcamientos, patios | ✔ | |
-| Vías | **Caminos** | Caminos agrícolas y forestales | ✔ | Muy numerosos en zonas rurales |
-| Vías | **Senderos** | Sendas, aceras, carriles bici, escaleras | ✔ | La línea más fina |
+| Vegetación | **Prados** | Prados, praderas y césped | ✔ | |
+| Vegetación | **Matorral** | Matorral y brezal | ✔ | |
+| Vegetación | **Frutales y viña** | Frutales y viñedos | ✔ | |
+| Vías | **Carreteras princ.** | Autopistas, autovías y carreteras principales | | La línea más gruesa |
+| Vías | **Carreteras sec.** | Carreteras secundarias y terciarias (y locales con Overpass) | | Incluye travesías de pueblos |
+| Vías | **Calles** | Calles residenciales, de coexistencia y peatonales (y locales con OpenFreeMap) | | La trama del pueblo |
+| Vías | **Servicio** | Accesos, aparcamientos, patios | | |
+| Vías | **Caminos** | Caminos agrícolas y forestales | | Muy numerosos en zonas rurales |
+| Vías | **Senderos** | Sendas, aceras, carriles bici, escaleras | | La línea más fina |
 | Vías | **Casco urbano** | Suelo residencial: la mancha urbana de cada pueblo, con relleno suave bajo las calles | | Desactivada, va igualmente en el SVG como capa **oculta**, como plantilla de recorte |
 | Texto | **Título** | Nombre del lugar | ✔ | Texto convertido a trazados |
 | Texto | **Coordenadas** | Texto bajo el título | ✔ | Texto convertido a trazados |
