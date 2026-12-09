@@ -58,6 +58,13 @@ An internet connection is required (maps, data and libraries).
 The source files run as they are. `npm ci && npm run build` produces the
 minified copy in `dist/` that is deployed to GitHub Pages.
 
+**Tests** (Node 22+, after `npm ci`):
+
+```sh
+npm test        # unit tests of core.js
+npm run check   # syntax and local files referenced by index.html
+```
+
 ### Making a poster
 
 The interface is in Spanish; button and field names are quoted as they appear.

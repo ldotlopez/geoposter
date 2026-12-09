@@ -1,21 +1,17 @@
 # Publishes the app on GitHub Pages (Settings → Pages → Source: GitHub Actions).
 # The site is static; `npm run build` minifies it into dist/, which is deployed.
+# Pull requests run the build job only, so a broken build or a Renovate bump of
+# Node or the Pages actions fails before it reaches main.
 name: Deploy to GitHub Pages
 
 on:
   push:
     branches: [main]
+  pull_request:
   workflow_dispatch:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
-
-# One deployment at a time; don't cancel one that is already running.
-concurrency:
-  group: pages
-  cancel-in-progress: false
 
 jobs:
   # Two jobs (GitHub's recommended layout): the deploy job only starts once the
@@ -24,6 +20,9 @@ jobs:
   # github-pages were found").
   build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: read # configure-pages reads the site settings
     steps:
       - uses: actions/checkout@v7
 
@@ -45,7 +44,15 @@ jobs:
 
   deploy:
     needs: build
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    # One deployment at a time; don't cancel one that is already running.
+    concurrency:
+      group: pages
+      cancel-in-progress: false
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
