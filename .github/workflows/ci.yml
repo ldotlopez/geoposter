@@ -1,9 +1,16 @@
+# Checks (Test, Lint, Smoke) and publication on GitHub Pages (Settings → Pages →
+# Source: GitHub Actions). The site is static; `npm run build` minifies it into
+# dist/, which is deployed. Pull requests run the build job too, so a broken
+# build or a Renovate bump of Node or the Pages actions fails before it reaches
+# main. The deploy job runs only after every check passes (Test, Lint, Smoke and
+# build) and only on pushes to main or manual runs, never on pull requests.
 name: CI
 
 on:
   pull_request:
   push:
     branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -70,3 +77,49 @@ jobs:
           path: |
             playwright-report/
             test-results/
+
+  # Two jobs (GitHub's recommended layout): the deploy job only starts once the
+  # build job has finished, so the artifact is fully registered by then. With a
+  # single job, deploy-pages sometimes queried it too early ("No artifacts named
+  # github-pages were found").
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: read # configure-pages reads the site settings
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+
+      - run: npm ci
+
+      - name: Build site
+        run: npm run build
+
+      - uses: actions/configure-pages@v6
+
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: dist
+
+  deploy:
+    needs: [test, lint, smoke, build]
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    # One deployment at a time; don't cancel one that is already running.
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5
