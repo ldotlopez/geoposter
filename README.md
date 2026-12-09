@@ -136,19 +136,19 @@ the page without `#…` restores your last session.
 | Water | **Ríos** | Rivers (lines) | ✔ | Thickest water line |
 | Water | **Canales** | Canals | ✔ | |
 | Water | **Arroyos** | Streams | ✔ | Often intermittent |
-| Water | **Acequias** | Irrigation ditches | | Very numerous in irrigated areas |
+| Water | **Acequias** | Irrigation ditches | ✔ | Very numerous in irrigated areas |
 | Water | **Desagües** | Drains | | Very numerous in irrigated areas |
 | Vegetation | **Bosque** | Forest and woodland | ✔ | |
 | Vegetation | **Parques** | Parks, gardens, recreation grounds | ✔ | |
-| Vegetation | **Prados** | Meadows, grassland, lawns | | |
-| Vegetation | **Matorral** | Scrub and heath | | |
-| Vegetation | **Frutales y viña** | Orchards and vineyards | | |
-| Roads | **Carreteras princ.** | Motorways, trunk and primary roads | ✔ | Thickest line |
-| Roads | **Carreteras sec.** | Secondary and tertiary roads (plus unclassified ones with Overpass) | ✔ | Includes roads through villages |
-| Roads | **Calles** | Residential, living and pedestrian streets (plus unclassified roads with OpenFreeMap) | ✔ | The village's street grid |
-| Roads | **Servicio** | Service roads: driveways, parking aisles, yards | ✔ | |
-| Roads | **Caminos** | Agricultural and forest tracks | ✔ | Very numerous in rural areas |
-| Roads | **Senderos** | Paths, footways, cycleways, steps | ✔ | Thinnest line |
+| Vegetation | **Prados** | Meadows, grassland, lawns | ✔ | |
+| Vegetation | **Matorral** | Scrub and heath | ✔ | |
+| Vegetation | **Frutales y viña** | Orchards and vineyards | ✔ | |
+| Roads | **Carreteras princ.** | Motorways, trunk and primary roads | | Thickest line |
+| Roads | **Carreteras sec.** | Secondary and tertiary roads (plus unclassified ones with Overpass) | | Includes roads through villages |
+| Roads | **Calles** | Residential, living and pedestrian streets (plus unclassified roads with OpenFreeMap) | | The village's street grid |
+| Roads | **Servicio** | Service roads: driveways, parking aisles, yards | | |
+| Roads | **Caminos** | Agricultural and forest tracks | | Very numerous in rural areas |
+| Roads | **Senderos** | Paths, footways, cycleways, steps | | Thinnest line |
 | Roads | **Casco urbano** | Residential land use: each village's built-up patch, soft fill under the streets | | When off, it is still in the SVG as a **hidden** layer, as a clipping template |
 | Text | **Título** | Place name | ✔ | Text converted to outlines |
 | Text | **Coordenadas** | Text below the title | ✔ | Text converted to outlines |
