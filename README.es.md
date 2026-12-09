@@ -47,23 +47,24 @@ datos públicos.
 
 **En línea:** <https://ldotlopez.github.io/geoposter/>, sin instalar nada.
 
-**En local:** basta con servir la carpeta con cualquier servidor web estático:
+**En local** (Node 22+): las librerías se empaquetan con esbuild, así que el
+código fuente necesita un paso de construcción. `npm run dev` construye, vigila
+los cambios y sirve `dist/`:
 
 ```sh
-python3 -m http.server 8000
+npm ci && npm run dev
 # abre http://localhost:8000
 ```
 
-Necesita conexión a internet (mapas, datos y librerías).
-
-Los ficheros fuente funcionan tal cual. `npm ci && npm run build` genera en
-`dist/` la copia minificada que se publica en GitHub Pages.
+Necesita conexión a internet (mapas y datos). `npm run build` genera en `dist/`
+el sitio minificado que se publica en GitHub Pages.
 
 **Pruebas** (Node 22+, tras `npm ci`):
 
 ```sh
-npm test        # pruebas unitarias de core.js
-npm run check   # sintaxis y ficheros locales que usa index.html
+npm test               # pruebas unitarias de core.js
+npm run test:smoke     # prueba de humo en navegador (Playwright); una vez: npx playwright install chromium
+npm run check          # sintaxis de los scripts
 ```
 
 ### Crear un póster
