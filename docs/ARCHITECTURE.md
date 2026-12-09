@@ -30,7 +30,8 @@ y city-roads no resuelve ni las curvas ni el formato de póster.
 Es una aplicación **100 % cliente**: tres ficheros servidos de forma estática y
 librerías desde CDN. No hay backend. Los ficheros fuente funcionan tal cual, sin
 compilar; el único paso de construcción (`npm run build`) es la minificación
-para publicar (ver [Despliegue](#despliegue)).
+para publicar (ver [Despliegue](#despliegue)). El `package.json` también
+declara las dependencias de desarrollo de las pruebas (ver [Pruebas](#pruebas)).
 
 ```
 index.html   maqueta, controles y estilos; carga las librerías y los dos scripts
@@ -532,6 +533,10 @@ están las descargas.
   `workflow_dispatch`). Instala las dependencias de desarrollo (`npm ci`),
   ejecuta `npm run build` y publica `dist/` con `configure-pages`,
   `upload-pages-artifact` y `deploy-pages`.
+- **En las *pull requests*** se ejecuta solo el job `build` (el `deploy` lleva
+  `if: github.event_name != 'pull_request'`), para que un fallo de la
+  construcción o una actualización de Renovate de las acciones de Pages o de
+  Node se detecte antes de llegar a `main`.
 - **Construcción** (`scripts/build.mjs`, dependencias solo de desarrollo):
   - `core.js` y `app.js` se minifican con **esbuild**, con *source maps*. Se
     tratan como scripts clásicos (sin empaquetar ni formato de módulo), así que
@@ -551,8 +556,29 @@ están las descargas.
 
 ## Pruebas
 
-No hay una batería de pruebas en el repositorio. Durante el desarrollo se
-verificó así:
+### Integración continua
+
+`.github/workflows/ci.yml` se ejecuta en cada *pull request* y en cada *push* a
+`main`. Renovate fusiona automáticamente las actualizaciones *patch* y *minor*
+cuando las comprobaciones de la rama pasan; para que GitHub lo garantice, `Test`,
+`Lint` y `build` deben ser comprobaciones obligatorias en la protección de `main`:
+
+- **`Test`:** `npm ci` y `npm test`, es decir, `node --test test/`. Las pruebas
+  de `test/core.test.mjs` cargan `core.js` como módulo y cubren las funciones
+  puras: proyección, coordenadas, maqueta, DEM, recortes, mar, Overpass, MVT,
+  Nominatim y el montaje del SVG. `extractContours` usa `d3-contour` de npm,
+  que debe ir en la misma versión mayor que el de `index.html`.
+- **`Lint`:** `npm run check` (`node --check` de `core.js` y `app.js`, y
+  `test/check-site.mjs`, que comprueba que existen los ficheros locales que
+  carga `index.html`) y `actionlint` sobre los workflows.
+- **`build` de Pages** (ver [Despliegue](#despliegue)): ejecuta
+  `npm run build` y sube `dist/` sin publicarlo.
+
+`app.js` (DOM, red, Leaflet) no tiene pruebas automáticas.
+
+### Verificación manual
+
+Durante el desarrollo también se verificó así:
 
 - **Núcleo en Node.** Se carga `core.js` con `require` y se ejecuta el
   pipeline completo con datos reales: `pngjs` para decodificar teselas,

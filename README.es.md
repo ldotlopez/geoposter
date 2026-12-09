@@ -59,6 +59,13 @@ Necesita conexión a internet (mapas, datos y librerías).
 Los ficheros fuente funcionan tal cual. `npm ci && npm run build` genera en
 `dist/` la copia minificada que se publica en GitHub Pages.
 
+**Pruebas** (Node 22+, tras `npm ci`):
+
+```sh
+npm test        # pruebas unitarias de core.js
+npm run check   # sintaxis y ficheros locales que usa index.html
+```
+
 ### Crear un póster
 
 En el móvil se ve un panel cada vez: se cambia con las pestañas **Ajustes**,
