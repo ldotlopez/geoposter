@@ -1,8 +1,15 @@
 // UI wiring + network adapters (DEM tiles, vector tiles, Overpass, fonts).
 // Logic lives in core.js.
-(function () {
-  'use strict';
-  const C = window.PosterCore;
+import L from 'leaflet';
+import 'leaflet/dist/leaflet.css';
+import '@fontsource/jost/400.css';
+import '@fontsource/jost/500.css';
+import opentype from 'opentype.js';
+import { contours } from 'd3-contour';
+import * as C from './core.js';
+import jostMediumUrl from '@fontsource/jost/files/jost-latin-500-normal.woff';
+import jostRegularUrl from '@fontsource/jost/files/jost-latin-400-normal.woff';
+
   const $ = (id) => document.getElementById(id);
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -10,10 +17,6 @@
     `https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${t.z}/${t.x}/${t.y}.png`;
   const NOMINATIM = 'https://nominatim.openstreetmap.org';
   const OFM_TILEJSON = 'https://tiles.openfreemap.org/planet';
-  const MVT_LIBS = [
-    'https://cdn.jsdelivr.net/npm/@mapbox/vector-tile@2/+esm',
-    'https://cdn.jsdelivr.net/npm/pbf@4/+esm',
-  ];
   const MVT_MAX_TILES = 150;
   const OVERPASS = [
     'https://overpass-api.de/api/interpreter',
@@ -21,8 +24,8 @@
     'https://overpass.kumi.systems/api/interpreter',
   ];
   const FONT_URLS = {
-    title: 'https://cdn.jsdelivr.net/npm/@fontsource/jost@5/files/jost-latin-500-normal.woff',
-    subtitle: 'https://cdn.jsdelivr.net/npm/@fontsource/jost@5/files/jost-latin-400-normal.woff',
+    title: jostMediumUrl,
+    subtitle: jostRegularUrl,
   };
   const DEFAULT_VIEW = { lat: 41.5823406, lon: -5.6641425, zoom: 13.5 };
   const STORE_KEY = 'contour-poster-v2'; // serialized like the URL hash
@@ -81,7 +84,7 @@
   let mvtLibs = null;
   let mvtTemplate = null;
   const loadMvtLibs = () =>
-    (mvtLibs ||= Promise.all(MVT_LIBS.map((u) => import(u))).then(([vt, pbf]) => ({
+    (mvtLibs ||= Promise.all([import('@mapbox/vector-tile'), import('pbf')]).then(([vt, pbf]) => ({
       VectorTile: vt.VectorTile,
       Pbf: pbf.default,
     })));
@@ -650,7 +653,7 @@
     if (cache.contourKey !== key) {
       const sigma = val('smoothing') / C.metersPerPixel(cache.frame.lat, plan.z);
       const values = C.gaussianBlur(cache.raw, plan.w, plan.h, sigma);
-      cache.contours = C.extractContours(values, plan.w, plan.h, Math.max(0.5, val('interval')), d3.contours);
+      cache.contours = C.extractContours(values, plan.w, plan.h, Math.max(0.5, val('interval')), contours);
       cache.contourKey = key;
     }
     // Counts are computed with every layer on, so switched-off layers still
@@ -714,7 +717,7 @@
     $('dlPdf').disabled = true;
     status('Generando PDF…');
     try {
-      const { jsPDF } = window.jspdf;
+      const [{ jsPDF }] = await Promise.all([import('jspdf'), import('svg2pdf.js')]);
       const doc = new jsPDF({ unit: 'mm', format: [W, H], orientation: W > H ? 'l' : 'p', compress: true });
       await doc.svg($('preview').querySelector('svg'), { x: 0, y: 0, width: W, height: H });
       doc.save(fileBase() + '.pdf');
@@ -878,4 +881,3 @@
     saveState();
     if (fromUrl && initialFrame) generate();
   }, 0);
-})();

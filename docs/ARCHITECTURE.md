@@ -27,32 +27,37 @@ y city-roads no resuelve ni las curvas ni el formato de póster.
 
 ## Visión general
 
-Es una aplicación **100 % cliente**: tres ficheros servidos de forma estática y
-librerías desde CDN. No hay backend. Los ficheros fuente funcionan tal cual, sin
-compilar; el único paso de construcción (`npm run build`) es la minificación
-para publicar (ver [Despliegue](#despliegue)). El `package.json` también
-declara las dependencias de desarrollo de las pruebas (ver [Pruebas](#pruebas)).
+Es una aplicación **100 % cliente**: un sitio estático sin backend. Las
+librerías vienen de npm y `esbuild` las empaqueta en `dist/` (ya no se cargan
+desde ningún CDN), así que **el código fuente necesita construirse**: el
+`index.html` fuente no funciona abierto directamente. `npm run dev` construye,
+vigila y sirve el sitio en local; `npm run build` genera `dist/` para publicar
+(ver [Despliegue](#despliegue)). Los datos y mapas (teselas de elevación,
+OpenFreeMap, Overpass, Nominatim, teselas base) sí se piden a servicios
+externos.
 
 ```
-index.html   maqueta, controles y estilos; carga las librerías y los dos scripts
+index.html   maqueta, controles y estilos; enlaza app.css y carga el módulo app.js
 core.js      lógica pura (sin DOM ni red): proyección, DEM, curvas, recortes,
              OSM → modelos, mar, montaje del SVG
-app.js       interfaz y adaptadores: Leaflet, descarga de teselas DEM, Overpass,
-             fuentes, caché, permalink, exportación SVG/PDF
+app.js       interfaz y adaptadores (módulo ES, punto de entrada del empaquetado):
+             Leaflet, descarga de teselas DEM, Overpass, fuentes, caché,
+             permalink, exportación SVG/PDF
 docs/        esta documentación y la imagen de ejemplo
-scripts/build.mjs   minifica el sitio en dist/ (solo para publicar)
+scripts/build.mjs   construye dist/ con esbuild; con --dev/--preview lo sirve
+test/        pruebas unitarias de core.js y prueba de humo (Playwright)
 ```
 
-**Librerías** (CDN jsDelivr, versiones fijadas en `index.html`):
+**Librerías** (npm, versiones fijadas en `package.json` y empaquetadas en `dist/`):
 
 | Librería | Para qué |
 |---|---|
-| Leaflet 1.9.4 | Mapa interactivo para encuadrar |
-| d3-contour 4 (+ d3-array 3) | Marching squares para las curvas de nivel |
-| @mapbox/vector-tile 2 + pbf 4 | Decodificar teselas vectoriales (MVT). Se cargan con `import()` dinámico desde jsDelivr (`+esm`) solo cuando se usan |
+| Leaflet 1.9.4 | Mapa interactivo para encuadrar. Su CSS e imágenes también salen de `dist/` |
+| d3-contour 4.0.3 (+ d3-array) | Marching squares para las curvas de nivel |
+| @mapbox/vector-tile 2.0.5 + pbf 4.0.2 | Decodificar teselas vectoriales (MVT). Se cargan con `import()` dinámico (trozo aparte) solo cuando se usan |
 | opentype.js 1.3.4 | Convertir el texto del pie a trazados vectoriales |
-| jsPDF 2.5.2 + svg2pdf.js 2.2.4 | Exportar el SVG a PDF vectorial en el navegador |
-| Fuente Jost (Fontsource, WOFF) | Tipografía geométrica parecida a la del póster de referencia |
+| jsPDF 2.5.2 + svg2pdf.js 2.2.4 | Exportar el SVG a PDF vectorial en el navegador. Se cargan con `import()` dinámico solo al pulsar «Descargar PDF» |
+| Fuente Jost 5.3.1 (@fontsource/jost) | Tipografía geométrica parecida a la del póster de referencia. El CSS y los ficheros WOFF/WOFF2 se sirven desde `dist/assets`; opentype.js lee los WOFF latinos de 400 y 500 |
 
 ### Separación core / app
 
@@ -61,13 +66,13 @@ finos y punto de entrada que solo conecta las piezas):
 
 - **`core.js`** no toca ni el DOM ni la red. Recibe datos y devuelve datos o
   cadenas SVG. Las dependencias se inyectan: por ejemplo, `extractContours`
-  recibe `d3.contours` como argumento. Exporta un objeto `PosterCore`, en
-  `window` en el navegador y en `module.exports` en Node, así que **se puede
-  probar en Node** sin navegador.
+  recibe `contours` (de d3-contour) como argumento. Es un módulo ES con
+  exportaciones con nombre (sin globales como `window.PosterCore`), así que
+  **se puede probar en Node** sin navegador.
 - **`app.js`** contiene los adaptadores (fetch de teselas, Overpass, fuentes,
   `localStorage`, `history`) y el cableado del interfaz.
-- No se usan módulos ES: con `file://` los navegadores bloquean los
-  `import`. Se usan scripts clásicos con un espacio de nombres global.
+- Ambos ficheros son módulos ES (`"type": "module"`); `app.js` importa `core.js`
+  y las librerías, y esbuild los empaqueta.
 
 ## Flujo de datos
 
@@ -537,21 +542,27 @@ están las descargas.
   `if: github.event_name != 'pull_request'`), para que un fallo de la
   construcción o una actualización de Renovate de las acciones de Pages o de
   Node se detecte antes de llegar a `main`.
-- **Construcción** (`scripts/build.mjs`, dependencias solo de desarrollo):
-  - `core.js` y `app.js` se minifican con **esbuild**, con *source maps*. Se
-    tratan como scripts clásicos (sin empaquetar ni formato de módulo), así que
-    los nombres globales como `PosterCore` se conservan.
+- **Construcción** (`scripts/build.mjs`; las librerías de ejecución son
+  `dependencies`, el resto `devDependencies`):
+  - **esbuild** empaqueta `app.js` (con `core.js` y las librerías) en formato
+    ESM, minificado y con *source maps*, con *code splitting*: jsPDF + svg2pdf.js
+    y @mapbox/vector-tile + pbf van en trozos (`dist/chunks/`) que se piden con
+    `import()` solo cuando hacen falta. Sale `dist/app.js` y `dist/app.css`
+    (CSS de Leaflet y de Jost). Las fuentes e imágenes (WOFF/WOFF2, PNG, SVG)
+    se copian a `dist/assets/` con el cargador `file`; `app.js` importa los dos
+    WOFF latinos para obtener su URL y dárselos a opentype.js.
+  - `npm run dev` hace lo mismo con vigilancia (también de `index.html`) y sirve
+    `dist/` en el puerto 8000; `npm run preview` construye una vez y sirve
+    `dist/` en el 4173 (lo usa Playwright).
   - `index.html` se minifica con **html-minifier-terser**, incluidos su CSS y
     JS en línea.
   - `docs/` se copia tal cual.
-  - `dist/` y `node_modules/` no se versionan. El `package.json` no declara
-    `"type": "module"` para que `require('./core.js')` siga funcionando en
-    Node.
+  - `dist/` y `node_modules/` no se versionan.
 - **Dos jobs** (`build` y `deploy`, con `needs: build`). Con un solo job,
   `deploy-pages` llegó a buscar el artefacto 0,4 s después de subirlo y no lo
   encontró («No artifacts named github-pages»). Separados, el despliegue solo
   empieza cuando el artefacto ya está registrado.
-- **Rutas:** todas las rutas son relativas y las librerías vienen de CDN, así
+- **Rutas:** todas las rutas son relativas (también las de `dist/assets`), así
   que la app funciona igual en `/geoposter/` que en local.
 
 ## Pruebas
@@ -561,26 +572,40 @@ están las descargas.
 `.github/workflows/ci.yml` se ejecuta en cada *pull request* y en cada *push* a
 `main`. Renovate fusiona automáticamente las actualizaciones *patch* y *minor*
 cuando las comprobaciones de la rama pasan; para que GitHub lo garantice, `Test`,
-`Lint` y `build` deben ser comprobaciones obligatorias en la protección de `main`:
+`Lint`, `Smoke` y `build` deben ser comprobaciones obligatorias en la protección de `main`:
 
 - **`Test`:** `npm ci` y `npm test`, es decir, `node --test test/`. Las pruebas
   de `test/core.test.mjs` cargan `core.js` como módulo y cubren las funciones
   puras: proyección, coordenadas, maqueta, DEM, recortes, mar, Overpass, MVT,
   Nominatim y el montaje del SVG. `extractContours` usa `d3-contour` de npm,
-  que debe ir en la misma versión mayor que el de `index.html`.
-- **`Lint`:** `npm run check` (`node --check` de `core.js` y `app.js`, y
-  `test/check-site.mjs`, que comprueba que existen los ficheros locales que
-  carga `index.html`) y `actionlint` sobre los workflows.
+  la misma dependencia que empaqueta la app.
+- **`Lint`:** `npm ci`, `npm run check` (`node --check` de `core.js`, `app.js` y
+  `scripts/build.mjs`) y `actionlint` sobre los workflows.
+- **`Smoke`:** `npm ci`, `npx playwright install --with-deps chromium` y
+  `npm run test:smoke`. `test/smoke.spec.mjs` (Playwright, solo Chromium)
+  arranca `npm run preview`, es decir, el sitio construido en `dist/`, y bloquea
+  toda petición que no sea local. Los servicios de datos se sustituyen por
+  respuestas sintéticas: teselas Terrarium con una colina suave, TileJSON y
+  teselas de OpenFreeMap vacías (así se cargan @mapbox/vector-tile y pbf),
+  Overpass y Nominatim mínimos y teselas base de un píxel. La prueba pulsa
+  «Generar», comprueba que la capa `<g id="curvas"` tiene trazados, espera a que
+  relieve, agua, vegetación y vías terminen bien (así se ejercitan
+  @mapbox/vector-tile y pbf), exige que el título y el subtítulo sean trazados
+  (sin `<text>`, es decir, que las fuentes Jost cargan), que no haya errores ni
+  avisos de consola ni de página, y descarga el SVG y el PDF (empiezan por
+  `<svg` y `%PDF`). Cubre lo que las pruebas unitarias no ven, para que el
+  *automerge* de Renovate sea seguro con las librerías de ejecución. Si falla,
+  el job sube el informe de Playwright como artefacto.
 - **`build` de Pages** (ver [Despliegue](#despliegue)): ejecuta
   `npm run build` y sube `dist/` sin publicarlo.
 
-`app.js` (DOM, red, Leaflet) no tiene pruebas automáticas.
+`app.js` (DOM, red, Leaflet) solo se cubre con la prueba de humo, no con pruebas unitarias.
 
 ### Verificación manual
 
 Durante el desarrollo también se verificó así:
 
-- **Núcleo en Node.** Se carga `core.js` con `require` y se ejecuta el
+- **Núcleo en Node.** Se carga `core.js` y se ejecuta el
   pipeline completo con datos reales: `pngjs` para decodificar teselas,
   `d3-contour` y `opentype.js` de npm. Las dependencias se instalaron en un
   directorio temporal, no en el proyecto. También pruebas unitarias sintéticas

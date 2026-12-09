@@ -1,8 +1,5 @@
 // Pure poster logic: projection, DEM processing, contour extraction, clipping,
 // OSM water parsing and SVG assembly. No DOM or network access here.
-(function (root) {
-  'use strict';
-
   const TILE = 256;
 
   // ---------- Web Mercator (zoom-0 pixel space: 0..256) ----------
@@ -855,7 +852,7 @@
     return town ? [town, a.country].filter(Boolean).join(', ').toLocaleUpperCase('es') : null;
   }
 
-  const api = {
+  export {
     lonToX, latToY, xToLon, yToLat, metersPerPixel,
     POSTER_SIZES, posterLayout, frameBox, formatCoords, parseCoords, parsePlaces, parsePlaceTitle,
     chooseZoom, planDem, decodeTerrarium, countNoData, fillFromAncestor, cleanDem,
@@ -864,6 +861,3 @@
     overpassQuery, parseOsm, parseMvt, tilesFor, contourPaths, waterPaths, greenPaths, roadPaths, buildSvg,
     LINE_KINDS, GREEN_KINDS, ROAD_GROUPS,
   };
-  root.PosterCore = api;
-  if (typeof module !== 'undefined') module.exports = api;
-})(typeof window !== 'undefined' ? window : globalThis);

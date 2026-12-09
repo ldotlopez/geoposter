@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { contours } from 'd3-contour';
-import C from '../core.js';
+import * as C from '../core.js';
 
 const close = (a, b, eps = 1e-9) => assert.ok(Math.abs(a - b) <= eps, `${a} ≉ ${b}`);
 const rect = { x: 0, y: 0, w: 10, h: 10 };

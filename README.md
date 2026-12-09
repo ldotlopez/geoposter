@@ -46,23 +46,23 @@ from public data.
 
 **Online:** <https://ldotlopez.github.io/geoposter/>. Nothing to install.
 
-**Locally:** serve the folder with any static web server:
+**Locally** (Node 22+): the libraries are bundled with esbuild, so the sources
+need a build step. `npm run dev` builds, watches and serves `dist/`:
 
 ```sh
-python3 -m http.server 8000
+npm ci && npm run dev
 # open http://localhost:8000
 ```
 
-An internet connection is required (maps, data and libraries).
-
-The source files run as they are. `npm ci && npm run build` produces the
-minified copy in `dist/` that is deployed to GitHub Pages.
+An internet connection is required (maps and data). `npm run build` produces
+the minified site in `dist/` that is deployed to GitHub Pages.
 
 **Tests** (Node 22+, after `npm ci`):
 
 ```sh
-npm test        # unit tests of core.js
-npm run check   # syntax and local files referenced by index.html
+npm test               # unit tests of core.js
+npm run test:smoke     # browser smoke test (Playwright); run once: npx playwright install chromium
+npm run check          # syntax check of the scripts
 ```
 
 ### Making a poster
